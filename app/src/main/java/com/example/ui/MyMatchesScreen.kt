@@ -53,6 +53,7 @@ fun MyMatchesScreen(
     tournamentsState: UiState<List<Tournament>>,
     myRegistrationsState: UiState<List<Registration>>,
     onRegisterClick: (Tournament) -> Unit,
+    onAudienceTicketClick: (Tournament) -> Unit,
     onViewRoomClick: (Tournament) -> Unit,
     onCancelRegistration: (Tournament) -> Unit
 ) {
@@ -115,7 +116,7 @@ fun MyMatchesScreen(
                             item {
                                 EmptyArenaCard(
                                     title = "No Active Registered Matches",
-                                    message = "Join an upcoming Solo, Duo, or Squad match to unlock Room ID & Password here at match time.",
+                                    message = "Buy a Match Ticket or Audience Pass for an upcoming match to unlock Map Code & Password when the game starts.",
                                     actionLabel = "Browse Schedule",
                                     onAction = { selectedTab = MatchesSubTab.SCHEDULE }
                                 )
@@ -130,7 +131,9 @@ fun MyMatchesScreen(
                                     TournamentCard(
                                         tournament = tournament,
                                         isRegistered = true,
+                                        registration = reg,
                                         onRegisterClick = {},
+                                        onAudienceTicketClick = null,
                                         onViewRoomClick = { onViewRoomClick(tournament) },
                                         onCancelClick = { onCancelRegistration(tournament) }
                                     )
@@ -150,10 +153,13 @@ fun MyMatchesScreen(
                             }
                         } else {
                             items(scheduled, key = { "sched_${it.id}" }) { tournament ->
+                                val reg = regMap[tournament.id]
                                 TournamentCard(
                                     tournament = tournament,
-                                    isRegistered = regMap.containsKey(tournament.id),
+                                    isRegistered = reg != null,
+                                    registration = reg,
                                     onRegisterClick = { onRegisterClick(tournament) },
+                                    onAudienceTicketClick = { onAudienceTicketClick(tournament) },
                                     onViewRoomClick = { onViewRoomClick(tournament) },
                                     onCancelClick = { onCancelRegistration(tournament) }
                                 )
@@ -172,10 +178,13 @@ fun MyMatchesScreen(
                             }
                         } else {
                             items(completed, key = { "hist_${it.id}" }) { tournament ->
+                                val reg = regMap[tournament.id]
                                 TournamentCard(
                                     tournament = tournament,
-                                    isRegistered = regMap.containsKey(tournament.id),
+                                    isRegistered = reg != null,
+                                    registration = reg,
                                     onRegisterClick = {},
+                                    onAudienceTicketClick = null,
                                     onViewRoomClick = { onViewRoomClick(tournament) },
                                     onCancelClick = {}
                                 )
@@ -206,8 +215,8 @@ private fun RegistrationBadgeStrip(registration: Registration) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "IGN: ${registration.playerName} • UID: ${registration.ffUid}" +
-                    if (registration.teamName.isNotBlank()) " • ${registration.teamName}" else "",
+                text = "${registration.ticketTypeEnum.label} • IGN: ${registration.playerName} • UID: ${registration.ffUid}" +
+                    if (registration.ticketPaidTokens > 0L) " • ${registration.ticketPaidTokens}T" else "",
                 style = MaterialTheme.typography.labelSmall,
                 color = TextPrimary,
                 modifier = Modifier.weight(1f)

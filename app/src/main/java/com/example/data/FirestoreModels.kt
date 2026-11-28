@@ -39,6 +39,72 @@ enum class RegistrationStatus(val label: String) {
     }
 }
 
+enum class TicketType(val label: String) {
+    PLAYER("PLAYER"),
+    AUDIENCE("AUDIENCE");
+
+    companion object {
+        fun fromRaw(raw: String?): TicketType =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: PLAYER
+    }
+}
+
+enum class TopUpStatus(val label: String) {
+    PENDING("PENDING"),
+    APPROVED("APPROVED"),
+    REJECTED("REJECTED");
+
+    companion object {
+        fun fromRaw(raw: String?): TopUpStatus =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: PENDING
+    }
+}
+
+enum class WalletTxType(val label: String) {
+    TOPUP_CREDIT("Top-Up-In Credit"),
+    MATCH_TICKET("Match Ticket"),
+    AUDIENCE_TICKET("Audience Ticket"),
+    TICKET_REFUND("Ticket Refund"),
+    ADMIN_CREDIT("Admin Credit"),
+    ADMIN_DEBIT("Admin Debit");
+
+    companion object {
+        fun fromRaw(raw: String?): WalletTxType =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: TOPUP_CREDIT
+    }
+}
+
+data class TopUpPack(
+    val amountInr: Int,
+    val tokens: Int
+) {
+    val bonusTokens: Int get() = (tokens - amountInr).coerceAtLeast(0)
+}
+
+fun parseTopUpPacks(spec: String): List<TopUpPack> {
+    val parsed = spec.split(",")
+        .mapNotNull { entry ->
+            val parts = entry.trim().split(":")
+            if (parts.size == 2) {
+                val inr = parts[0].trim().toIntOrNull()
+                val toks = parts[1].trim().toIntOrNull()
+                if (inr != null && toks != null && inr > 0 && toks > 0) {
+                    TopUpPack(inr, toks)
+                } else null
+            } else null
+        }
+    return parsed.ifEmpty {
+        listOf(
+            TopUpPack(10, 10),
+            TopUpPack(25, 25),
+            TopUpPack(50, 52),
+            TopUpPack(100, 105),
+            TopUpPack(250, 270),
+            TopUpPack(500, 560)
+        )
+    }
+}
+
 val IndianRegions = listOf(
     "All India",
     "Delhi NCR",
@@ -63,6 +129,8 @@ val IndianRegions = listOf(
 
 val FreeFireMaps = listOf("Bermuda", "Purgatory", "Kalahari", "Alpine", "NeXTerra")
 
+val UpiPaymentApps = listOf("Google Pay", "PhonePe", "Paytm", "BHIM UPI", "Other UPI")
+
 @Keep
 @IgnoreExtraProperties
 data class PlayerProfile(
@@ -74,6 +142,8 @@ data class PlayerProfile(
     val region: String = "All India",
     val email: String? = null,
     val matchesJoined: Long = 0L,
+    val tokenBalance: Long = 0L,
+    val lastTicketTournamentId: String? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
@@ -91,6 +161,9 @@ data class Tournament(
     val matchTime: String = "",
     val scheduledAtMillis: Long = 0L,
     val entryFee: String = "FREE",
+    val ticketCostTokens: Long = 0L,
+    val audienceTicketTokens: Long = 0L,
+    val audienceCount: Long = 0L,
     val prizePool: String = "Glory Cup",
     val maxPlayers: Long = 48L,
     val registeredCount: Long = 0L,
@@ -106,6 +179,8 @@ data class Tournament(
     val modeEnum: TournamentMode get() = TournamentMode.fromRaw(mode)
     val statusEnum: TournamentStatus get() = TournamentStatus.fromRaw(status)
     val availableSlots: Long get() = (maxPlayers - registeredCount).coerceAtLeast(0L)
+    val ticketDisplayLabel: String
+        get() = if (ticketCostTokens > 0L) "$ticketCostTokens Tokens (₹$ticketCostTokens)" else "FREE"
 }
 
 @Keep
@@ -131,12 +206,70 @@ data class Registration(
     val mode: String = TournamentMode.SQUAD.name,
     val teamName: String = "",
     val region: String = "All India",
+    val ticketType: String = TicketType.PLAYER.name,
+    val ticketPaidTokens: Long = 0L,
     val status: String = RegistrationStatus.CONFIRMED.name,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
     val modeEnum: TournamentMode get() = TournamentMode.fromRaw(mode)
     val statusEnum: RegistrationStatus get() = RegistrationStatus.fromRaw(status)
+    val ticketTypeEnum: TicketType get() = TicketType.fromRaw(ticketType)
+}
+
+@Keep
+@IgnoreExtraProperties
+data class TopUpSettings(
+    @DocumentId val id: String = "",
+    val upiId: String = "",
+    val merchantName: String = "ADILgamer@#",
+    val tokenRateNote: String = "1 Token = ₹1 INR • Real Indian Rupee UPI Top-Up-In",
+    val packsSpec: String = "10:10,25:25,50:52,100:105,250:270,500:560",
+    val instructions: String = "Pay INR via GPay, PhonePe, Paytm, or BHIM UPI, then submit your 12-digit UTR / Ref ID for Admin verification.",
+    val supportContact: String = "",
+    val minInr: Long = 10L,
+    val maxInr: Long = 10000L,
+    val topUpEnabled: Boolean = true,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val packs: List<TopUpPack> get() = parseTopUpPacks(packsSpec)
+}
+
+@Keep
+@IgnoreExtraProperties
+data class TopUpRequest(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val playerName: String = "",
+    val playerEmail: String = "",
+    val ffUid: String = "",
+    val amountInr: Long = 0L,
+    val tokensRequested: Long = 0L,
+    val paymentApp: String = "Google Pay",
+    val upiRefId: String = "",
+    val upiIdPaidTo: String = "",
+    val status: String = TopUpStatus.PENDING.name,
+    val adminNote: String = "",
+    val reviewedBy: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    val statusEnum: TopUpStatus get() = TopUpStatus.fromRaw(status)
+}
+
+@Keep
+@IgnoreExtraProperties
+data class WalletTransaction(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val type: String = WalletTxType.TOPUP_CREDIT.name,
+    val amountTokens: Long = 0L,
+    val amountInr: Long = 0L,
+    val title: String = "",
+    val referenceId: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+) {
+    val typeEnum: WalletTxType get() = WalletTxType.fromRaw(type)
 }
 
 @Keep

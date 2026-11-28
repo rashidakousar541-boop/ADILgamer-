@@ -70,6 +70,7 @@ fun ProfileScreen(
     playerProfile: PlayerProfile?,
     registrations: List<Registration>,
     onEditProfile: () -> Unit,
+    onOpenTopUpCenter: () -> Unit,
     onOpenAdminPanel: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -172,6 +173,53 @@ fun ProfileScreen(
                             text = if (playerProfile == null) "Complete Player Account" else "Edit Name, FF UID & Mode",
                             style = MaterialTheme.typography.labelLarge
                         )
+                    }
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = ObsidianCard,
+                border = BorderStroke(1.dp, ChampionshipGold.copy(alpha = 0.6f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = "Arena Token Wallet",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = "Real Indian Rupee (₹ INR) Top-Up-In",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary
+                            )
+                        }
+                        Text(
+                            text = "${playerProfile?.tokenBalance ?: 0L} Tokens",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = ChampionshipGoldBright
+                        )
+                    }
+                    Button(
+                        onClick = onOpenTopUpCenter,
+                        colors = ButtonDefaults.buttonColors(containerColor = NeonPurple),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("profile_open_topup_button")
+                    ) {
+                        Text("Open Top-Up-In Center (₹ INR)", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }

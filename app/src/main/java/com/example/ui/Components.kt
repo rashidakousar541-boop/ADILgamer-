@@ -33,9 +33,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Groups
@@ -48,6 +50,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -90,7 +93,9 @@ import com.example.data.IndianRegions
 import com.example.data.LeaderboardEntry
 import com.example.data.MatchResult
 import com.example.data.PlayerProfile
+import com.example.data.Registration
 import com.example.data.RoomCredentials
+import com.example.data.TicketType
 import com.example.data.Tournament
 import com.example.data.TournamentMode
 import com.example.data.TournamentRepository
@@ -113,6 +118,7 @@ import com.example.ui.theme.TextSecondary
 fun AdilGamerBrandHeader(
     isAdmin: Boolean,
     playerProfile: PlayerProfile?,
+    onTopUpClick: () -> Unit,
     onProfileClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -125,7 +131,7 @@ fun AdilGamerBrandHeader(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -135,7 +141,7 @@ fun AdilGamerBrandHeader(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(42.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .border(
                             width = 1.5.dp,
@@ -152,11 +158,11 @@ fun AdilGamerBrandHeader(
                         modifier = Modifier.fillMaxSize()
                     )
                 }
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Column {
                     Text(
                         text = "ADILgamer@#thir",
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleMedium,
                         color = TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -168,11 +174,13 @@ fun AdilGamerBrandHeader(
                                 .clip(CircleShape)
                                 .background(ChampionshipGoldBright)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
                         Text(
-                            text = "FREE FIRE INDIA ARENA",
+                            text = if (isAdmin) "OWNER • ${TournamentRepository.ADMIN_DISPLAY_NAME}" else "FREE FIRE INDIA ARENA",
                             style = MaterialTheme.typography.labelSmall,
-                            color = ChampionshipGoldBright
+                            color = if (isAdmin) CrimsonRedBright else ChampionshipGoldBright,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -180,31 +188,32 @@ fun AdilGamerBrandHeader(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                if (isAdmin) {
-                    Surface(
-                        color = CrimsonRedBright.copy(alpha = 0.18f),
-                        shape = RoundedCornerShape(999.dp),
-                        border = BorderStroke(1.dp, CrimsonRedBright.copy(alpha = 0.6f))
+                Surface(
+                    onClick = onTopUpClick,
+                    color = ChampionshipGold.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(1.dp, ChampionshipGoldBright.copy(alpha = 0.7f)),
+                    modifier = Modifier.testTag("header_topup_wallet_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.AdminPanelSettings,
-                                contentDescription = "Admin",
-                                tint = CrimsonRedBright,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = TournamentRepository.ADMIN_DISPLAY_NAME,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFFECACA)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Default.AccountBalanceWallet,
+                            contentDescription = "Arena Tokens Wallet",
+                            tint = ChampionshipGoldBright,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "${playerProfile?.tokenBalance ?: 0L} T",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = ChampionshipGoldBright,
+                            maxLines = 1
+                        )
                     }
                 }
 
@@ -227,7 +236,7 @@ fun AdilGamerBrandHeader(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = playerProfile?.playerName?.take(10) ?: "Setup ID",
+                            text = playerProfile?.playerName?.take(8) ?: "Setup",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextPrimary,
                             maxLines = 1
@@ -324,7 +333,9 @@ fun ModePill(mode: TournamentMode, modifier: Modifier = Modifier) {
 fun TournamentCard(
     tournament: Tournament,
     isRegistered: Boolean,
+    registration: Registration? = null,
     onRegisterClick: () -> Unit,
+    onAudienceTicketClick: (() -> Unit)? = null,
     onViewRoomClick: () -> Unit,
     onCancelClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -341,6 +352,7 @@ fun TournamentCard(
         animationSpec = spring(),
         label = "slot_fill"
     )
+    val isPaid = tournament.ticketCostTokens > 0L
 
     Card(
         shape = RoundedCornerShape(20.dp),
@@ -391,14 +403,17 @@ fun TournamentCard(
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         ModePill(mode = tournament.modeEnum)
                         Surface(
-                            color = EmeraldReady.copy(alpha = 0.2f),
+                            color = if (isPaid) ChampionshipGold.copy(alpha = 0.22f) else EmeraldReady.copy(alpha = 0.2f),
                             shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, EmeraldReady.copy(alpha = 0.6f))
+                            border = BorderStroke(
+                                1.dp,
+                                if (isPaid) ChampionshipGoldBright.copy(alpha = 0.75f) else EmeraldReady.copy(alpha = 0.6f)
+                            )
                         ) {
                             Text(
-                                text = tournament.entryFee.uppercase(),
+                                text = if (isPaid) "${tournament.ticketCostTokens} TOKENS" else "FREE",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = Color(0xFF6EE7B7),
+                                color = if (isPaid) ChampionshipGoldBright else Color(0xFF6EE7B7),
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
@@ -407,8 +422,9 @@ fun TournamentCard(
                 }
 
                 if (isRegistered) {
+                    val isAudience = registration?.ticketTypeEnum == TicketType.AUDIENCE
                     Surface(
-                        color = EmeraldReady.copy(alpha = 0.92f),
+                        color = if (isAudience) ChampionshipGold.copy(alpha = 0.94f) else EmeraldReady.copy(alpha = 0.92f),
                         shape = RoundedCornerShape(topStart = 10.dp, bottomEnd = 10.dp),
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
@@ -419,14 +435,14 @@ fun TournamentCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Default.CheckCircle,
-                                contentDescription = "Registered",
+                                imageVector = if (isAudience) Icons.Default.Visibility else Icons.Default.CheckCircle,
+                                contentDescription = "Ticket Confirmed",
                                 tint = ObsidianBlack,
                                 modifier = Modifier.size(14.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = "JOINED",
+                                text = if (isAudience) "AUDIENCE PASS" else "TICKET PAID",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = ObsidianBlack
                             )
@@ -517,6 +533,15 @@ fun TournamentCard(
                     }
                 }
 
+                if (tournament.audienceTicketTokens > 0L) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Audience Ticket: ${tournament.audienceTicketTokens} Tokens (₹${tournament.audienceTicketTokens}) • ${tournament.audienceCount} watching",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = NeonPurpleBright
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Row(
@@ -571,12 +596,12 @@ fun TournamentCard(
                             ) {
                                 Icon(
                                     imageVector = if (canRevealRoom) Icons.Default.Key else Icons.Default.Lock,
-                                    contentDescription = "Room ID & Password",
+                                    contentDescription = "Map Code & Password",
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (canRevealRoom) "Room ID & Pass" else "Room Locked",
+                                    text = if (canRevealRoom) "Map Code & Pass" else "Map Room Locked",
                                     style = MaterialTheme.typography.labelLarge
                                 )
                             }
@@ -590,7 +615,7 @@ fun TournamentCard(
                                         .testTag("leave_match_button_${tournament.id}")
                                 ) {
                                     Text(
-                                        text = "Leave",
+                                        text = if ((registration?.ticketPaidTokens ?: 0L) > 0L) "Refund" else "Leave",
                                         style = MaterialTheme.typography.labelLarge,
                                         color = CrimsonRedBright
                                     )
@@ -602,50 +627,109 @@ fun TournamentCard(
                     tournament.statusEnum == TournamentStatus.UPCOMING &&
                         tournament.registrationOpen &&
                         tournament.availableSlots > 0 -> {
-                        Button(
-                            onClick = onRegisterClick,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = NeonPurple,
-                                contentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .testTag("register_match_button_${tournament.id}")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.SportsEsports,
-                                contentDescription = "Register",
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Register Free (${tournament.modeEnum.label})",
-                                style = MaterialTheme.typography.labelLarge
-                            )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = onRegisterClick,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (isPaid) ChampionshipGold else NeonPurple,
+                                    contentColor = if (isPaid) ObsidianBlack else Color.White
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("register_match_button_${tournament.id}")
+                            ) {
+                                Icon(
+                                    imageVector = if (isPaid) Icons.Default.ConfirmationNumber else Icons.Default.SportsEsports,
+                                    contentDescription = "Match Ticket",
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (isPaid) {
+                                        "Buy Ticket • ${tournament.ticketCostTokens} Tokens (${tournament.modeEnum.label})"
+                                    } else {
+                                        "Register Free (${tournament.modeEnum.label})"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                            }
+                            if (onAudienceTicketClick != null && tournament.audienceTicketTokens > 0L) {
+                                OutlinedButton(
+                                    onClick = onAudienceTicketClick,
+                                    border = BorderStroke(1.dp, NeonPurpleBright.copy(alpha = 0.7f)),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(44.dp)
+                                        .testTag("audience_ticket_button_${tournament.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Visibility,
+                                        contentDescription = "Audience Ticket",
+                                        tint = NeonPurpleBright,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Audience Ticket • ${tournament.audienceTicketTokens} Tokens",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = NeonPurpleBright
+                                    )
+                                }
+                            }
                         }
                     }
 
                     else -> {
-                        Surface(
-                            color = ObsidianElevated,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(44.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = when {
-                                        tournament.statusEnum == TournamentStatus.COMPLETED -> "Match Completed — Check Winners"
-                                        tournament.statusEnum == TournamentStatus.LIVE -> "Match Live — Registration Closed"
-                                        tournament.availableSlots == 0L -> "Lobby Full"
-                                        else -> "Registration Closed"
-                                    },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = TextSecondary
-                                )
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Surface(
+                                color = ObsidianElevated,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = when {
+                                            tournament.statusEnum == TournamentStatus.COMPLETED -> "Match Completed — Check Winners"
+                                            tournament.statusEnum == TournamentStatus.LIVE -> "Match Live — Player Entry Closed"
+                                            tournament.availableSlots == 0L -> "Player Lobby Full"
+                                            else -> "Registration Closed"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = TextSecondary
+                                    )
+                                }
+                            }
+                            if (onAudienceTicketClick != null &&
+                                tournament.audienceTicketTokens > 0L &&
+                                (tournament.statusEnum == TournamentStatus.UPCOMING || tournament.statusEnum == TournamentStatus.LIVE)
+                            ) {
+                                OutlinedButton(
+                                    onClick = onAudienceTicketClick,
+                                    border = BorderStroke(1.dp, ChampionshipGoldBright.copy(alpha = 0.8f)),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(46.dp)
+                                        .testTag("audience_ticket_button_${tournament.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Visibility,
+                                        contentDescription = "Audience Ticket",
+                                        tint = ChampionshipGoldBright,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Buy Audience Pass • ${tournament.audienceTicketTokens} Tokens",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = ChampionshipGoldBright
+                                    )
+                                }
                             }
                         }
                     }
@@ -693,14 +777,14 @@ fun RoomCredentialsDialog(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Custom Room Access",
+                            text = "Map Code & Password",
                             style = MaterialTheme.typography.titleLarge,
                             color = TextPrimary
                         )
                         Text(
-                            text = tournament.title,
+                            text = "${tournament.title} • Map: ${tournament.mapName}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
+                            color = ChampionshipGoldBright,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -728,13 +812,13 @@ fun RoomCredentialsDialog(
                             )
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = "Room ID & Password Locked",
+                                text = "Map Code & Password Locked",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = "Credentials appear automatically at ${tournament.matchDate} • ${tournament.matchTime} or when ADILgamer@# opens the room.",
+                                text = "Your match ticket is confirmed! Map Code & Password unlock automatically at ${tournament.matchDate} • ${tournament.matchTime} or when ADILgamer@# starts the game.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = TextSecondary
                             )
@@ -765,22 +849,22 @@ fun RoomCredentialsDialog(
                             val creds = credentialsState.data
                             if (creds == null) {
                                 Text(
-                                    text = "Admin ADILgamer@# is setting up the custom room now. Refresh in a moment!",
+                                    text = "Admin ADILgamer@# is setting up the custom map room now. Refresh in a moment!",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = TextSecondary
                                 )
                             } else {
                                 CredentialCopyRow(
-                                    label = "ROOM ID",
+                                    label = "MAP CODE (ROOM ID)",
                                     value = creds.roomId,
                                     onCopy = {
                                         clipboard.setText(AnnotatedString(creds.roomId))
-                                        copiedLabel = "Room ID copied!"
+                                        copiedLabel = "Map Code copied!"
                                     }
                                 )
                                 Spacer(modifier = Modifier.height(10.dp))
                                 CredentialCopyRow(
-                                    label = "PASSWORD",
+                                    label = "ROOM PASSWORD",
                                     value = creds.roomPassword,
                                     onCopy = {
                                         clipboard.setText(AnnotatedString(creds.roomPassword))
@@ -868,7 +952,9 @@ private fun CredentialCopyRow(
 fun RegisterTournamentDialog(
     tournament: Tournament,
     profile: PlayerProfile?,
+    ticketType: TicketType = TicketType.PLAYER,
     isBusy: Boolean,
+    onOpenTopUpCenter: () -> Unit,
     onConfirm: (playerName: String, ffUid: String, region: String, teamName: String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -878,11 +964,20 @@ fun RegisterTournamentDialog(
     var teamName by remember { mutableStateOf("") }
     var errorText by remember { mutableStateOf<String?>(null) }
 
+    val ticketCost = if (ticketType == TicketType.AUDIENCE) {
+        tournament.audienceTicketTokens
+    } else {
+        tournament.ticketCostTokens
+    }
+    val walletBalance = profile?.tokenBalance ?: 0L
+    val hasEnoughTokens = walletBalance >= ticketCost
+    val isAudience = ticketType == TicketType.AUDIENCE
+
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = ObsidianCard,
-            border = BorderStroke(1.5.dp, NeonPurple.copy(alpha = 0.7f))
+            border = BorderStroke(1.5.dp, if (ticketCost > 0) ChampionshipGold.copy(alpha = 0.7f) else NeonPurple.copy(alpha = 0.7f))
         ) {
             Column(
                 modifier = Modifier
@@ -891,15 +986,61 @@ fun RegisterTournamentDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    text = "Join ${tournament.modeEnum.label} Match",
+                    text = if (isAudience) "Buy Audience Ticket" else "Join ${tournament.modeEnum.label} Match",
                     style = MaterialTheme.typography.headlineSmall,
                     color = TextPrimary
                 )
                 Text(
-                    text = "${tournament.title} • ${tournament.matchDate} at ${tournament.matchTime}",
+                    text = "${tournament.title} • ${tournament.mapName} • ${tournament.matchDate} ${tournament.matchTime}",
                     style = MaterialTheme.typography.bodySmall,
                     color = ChampionshipGoldBright
                 )
+
+                Surface(
+                    color = ObsidianElevated,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (hasEnoughTokens) EmeraldReady.copy(alpha = 0.55f) else CrimsonRedBright.copy(alpha = 0.7f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Ticket Cost", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                            Text(
+                                text = if (ticketCost > 0L) "$ticketCost Tokens (₹$ticketCost)" else "FREE",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = if (ticketCost > 0L) ChampionshipGoldBright else EmeraldReady
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Your Arena Wallet", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
+                            Text(
+                                text = "$walletBalance Tokens",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = if (hasEnoughTokens) EmeraldReady else CrimsonRedBright
+                            )
+                        }
+                        if (!hasEnoughTokens) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "Need ${ticketCost - walletBalance} more Tokens from Top-Up-In Center to unlock this match.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFFECACA)
+                            )
+                        }
+                    }
+                }
 
                 EsportsTextField(
                     value = playerName,
@@ -918,7 +1059,7 @@ fun RegisterTournamentDialog(
                     modifier = Modifier.testTag("reg_ff_uid_input")
                 )
 
-                if (tournament.modeEnum != TournamentMode.SOLO) {
+                if (!isAudience && tournament.modeEnum != TournamentMode.SOLO) {
                     EsportsTextField(
                         value = teamName,
                         onValueChange = { teamName = it },
@@ -960,6 +1101,32 @@ fun RegisterTournamentDialog(
                     )
                 }
 
+                if (!hasEnoughTokens) {
+                    Button(
+                        onClick = {
+                            onDismiss()
+                            onOpenTopUpCenter()
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ChampionshipGold,
+                            contentColor = ObsidianBlack
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("insufficient_tokens_topup_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.AccountBalanceWallet,
+                            contentDescription = "Top Up Tokens",
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Open Top-Up-In Center (₹ INR)", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -979,9 +1146,10 @@ fun RegisterTournamentDialog(
                             val cleanUid = ffUid.trim()
                             val cleanTeam = teamName.trim()
                             when {
+                                !hasEnoughTokens -> errorText = "Top up Tokens in Top-Up-In Center first."
                                 cleanName.length < 2 -> errorText = "Enter a valid Free Fire player name."
                                 cleanUid.length < 5 -> errorText = "Enter a valid Free Fire UID (min 5 digits)."
-                                tournament.modeEnum != TournamentMode.SOLO && cleanTeam.length < 2 ->
+                                !isAudience && tournament.modeEnum != TournamentMode.SOLO && cleanTeam.length < 2 ->
                                     errorText = "Enter your ${tournament.modeEnum.teamHint}."
                                 else -> {
                                     errorText = null
@@ -989,18 +1157,24 @@ fun RegisterTournamentDialog(
                                 }
                             }
                         },
-                        enabled = !isBusy,
-                        colors = ButtonDefaults.buttonColors(containerColor = NeonPurple),
+                        enabled = !isBusy && hasEnoughTokens,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (ticketCost > 0) ChampionshipGold else NeonPurple,
+                            contentColor = if (ticketCost > 0) ObsidianBlack else Color.White
+                        ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
-                            .weight(1.3f)
+                            .weight(1.4f)
                             .height(48.dp)
                             .testTag("confirm_registration_button")
                     ) {
                         if (isBusy) {
                             CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
                         } else {
-                            Text("Confirm Slot", style = MaterialTheme.typography.labelLarge)
+                            Text(
+                                text = if (ticketCost > 0L) "Pay $ticketCost Tokens" else "Confirm Slot",
+                                style = MaterialTheme.typography.labelLarge
+                            )
                         }
                     }
                 }

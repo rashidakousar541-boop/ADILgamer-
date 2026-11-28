@@ -79,6 +79,8 @@ fun CreateTournamentDialog(
         matchDate: String,
         matchTime: String,
         scheduledAtMillis: Long,
+        ticketCostTokens: Int,
+        audienceTicketTokens: Int,
         prizePool: String,
         maxPlayers: Int,
         regionTag: String,
@@ -97,7 +99,9 @@ fun CreateTournamentDialog(
     var matchDate by remember { mutableStateOf(defaultDate) }
     var matchTime by remember { mutableStateOf("08:00 PM IST") }
     var releaseMinutesFromNow by remember { mutableStateOf("60") }
-    var prizePool by remember { mutableStateOf("Glory Crown + Top Ranks") }
+    var ticketCostTokens by remember { mutableStateOf("20") }
+    var audienceTicketTokens by remember { mutableStateOf("10") }
+    var prizePool by remember { mutableStateOf("₹500 INR + Booyah Crown") }
     var maxPlayers by remember { mutableStateOf("48") }
     var regionTag by remember { mutableStateOf("All India") }
     var initialRoomId by remember { mutableStateOf("") }
@@ -210,10 +214,47 @@ fun CreateTournamentDialog(
                     )
                 }
 
+                Text("Match Ticket & Audience Pass (Tokens)", style = MaterialTheme.typography.labelMedium, color = ChampionshipGoldBright)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    EsportsTextField(
+                        value = ticketCostTokens,
+                        onValueChange = { ticketCostTokens = it.filter { c -> c.isDigit() } },
+                        label = "Player Ticket (0=Free)",
+                        keyboardType = KeyboardType.Number,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("admin_create_ticket_cost")
+                    )
+                    EsportsTextField(
+                        value = audienceTicketTokens,
+                        onValueChange = { audienceTicketTokens = it.filter { c -> c.isDigit() } },
+                        label = "Audience Pass (0=Off)",
+                        keyboardType = KeyboardType.Number,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("admin_create_audience_cost")
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf("0", "10", "20", "50", "100").forEach { preset ->
+                        FilterChip(
+                            selected = ticketCostTokens == preset,
+                            onClick = { ticketCostTokens = preset },
+                            label = { Text(if (preset == "0") "Free" else "$preset T", style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+
                 EsportsTextField(
                     value = prizePool,
                     onValueChange = { prizePool = it },
-                    label = "Rewards / Glory Pool (Free Entry)"
+                    label = "Prize Pool / Rewards"
                 )
 
                 EsportsTextField(
@@ -226,8 +267,8 @@ fun CreateTournamentDialog(
                 EsportsTextField(
                     value = initialRoomId,
                     onValueChange = { initialRoomId = it },
-                    label = "Room ID (Optional now)",
-                    placeholder = "Add now or later"
+                    label = "Map Code / Room ID (Optional now)",
+                    placeholder = "Add now or when game starts"
                 )
 
                 EsportsTextField(
@@ -263,9 +304,13 @@ fun CreateTournamentDialog(
                         onClick = {
                             val limit = maxPlayers.toIntOrNull() ?: 0
                             val mins = releaseMinutesFromNow.toLongOrNull() ?: 60L
+                            val playerTok = ticketCostTokens.toIntOrNull() ?: 0
+                            val audTok = audienceTicketTokens.toIntOrNull() ?: 0
                             when {
                                 title.trim().length < 3 -> errorText = "Title must be at least 3 characters."
                                 limit !in 2..100 -> errorText = "Player limit must be 2 to 100."
+                                playerTok !in 0..100000 || audTok !in 0..100000 ->
+                                    errorText = "Ticket cost must be 0 to 1,00,000 tokens."
                                 matchDate.trim().length < 4 || matchTime.trim().length < 3 ->
                                     errorText = "Enter valid match date and time."
                                 else -> {
@@ -278,6 +323,8 @@ fun CreateTournamentDialog(
                                         matchDate,
                                         matchTime,
                                         scheduledMillis,
+                                        playerTok,
+                                        audTok,
                                         prizePool,
                                         limit,
                                         regionTag,

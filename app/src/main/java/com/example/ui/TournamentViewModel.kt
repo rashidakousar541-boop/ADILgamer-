@@ -9,10 +9,14 @@ import com.example.data.PlayerProfile
 import com.example.data.Registration
 import com.example.data.RegistrationStatus
 import com.example.data.RoomCredentials
+import com.example.data.TicketType
+import com.example.data.TopUpRequest
+import com.example.data.TopUpSettings
 import com.example.data.Tournament
 import com.example.data.TournamentMode
 import com.example.data.TournamentRepository
 import com.example.data.TournamentStatus
+import com.example.data.WalletTransaction
 import com.example.data.extractFirestoreErrorMessage
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
@@ -81,6 +85,15 @@ class TournamentViewModel(
 
     val myRegistrationsState: StateFlow<UiState<List<Registration>>> =
         repository.observeMyRegistrations(currentUserId).toUiState("your registrations")
+
+    val topUpSettingsState: StateFlow<UiState<TopUpSettings>> =
+        repository.observeTopUpSettings().toUiState("top-up settings")
+
+    val myTopUpRequestsState: StateFlow<UiState<List<TopUpRequest>>> =
+        repository.observeMyTopUpRequests(currentUserId).toUiState("top-up requests")
+
+    val myWalletTransactionsState: StateFlow<UiState<List<WalletTransaction>>> =
+        repository.observeMyWalletTransactions(currentUserId).toUiState("wallet history")
 
     val matchResultsState: StateFlow<UiState<List<MatchResult>>> =
         repository.observeMatchResults().toUiState("match results")
@@ -191,6 +204,68 @@ class TournamentViewModel(
                 initialValue = UiState.Success(emptyList())
             )
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val allAdminTopUpRequestsState: StateFlow<UiState<List<TopUpRequest>>> =
+        isAdmin
+            .flatMapLatest { admin ->
+                if (!admin) {
+                    flowOf<UiState<List<TopUpRequest>>>(UiState.Success(emptyList()))
+                } else {
+                    repository.observeAllTopUpRequests()
+                        .map<List<TopUpRequest>, UiState<List<TopUpRequest>>> { UiState.Success(it) }
+                        .catch { error ->
+                            val firestoreError = generateSequence(error) { it.cause }
+                                .filterIsInstance<FirebaseFirestoreException>()
+                                .firstOrNull()
+                            if (firestoreError == null && error is CancellationException) throw error
+                            emit(
+                                UiState.Error(
+                                    extractFirestoreErrorMessage(
+                                        firestoreError ?: error,
+                                        "Failed to load top-up requests"
+                                    )
+                                )
+                            )
+                        }
+                }
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                initialValue = UiState.Success(emptyList())
+            )
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val allAdminPlayersState: StateFlow<UiState<List<PlayerProfile>>> =
+        isAdmin
+            .flatMapLatest { admin ->
+                if (!admin) {
+                    flowOf<UiState<List<PlayerProfile>>>(UiState.Success(emptyList()))
+                } else {
+                    repository.observeAllPlayerProfiles()
+                        .map<List<PlayerProfile>, UiState<List<PlayerProfile>>> { UiState.Success(it) }
+                        .catch { error ->
+                            val firestoreError = generateSequence(error) { it.cause }
+                                .filterIsInstance<FirebaseFirestoreException>()
+                                .firstOrNull()
+                            if (firestoreError == null && error is CancellationException) throw error
+                            emit(
+                                UiState.Error(
+                                    extractFirestoreErrorMessage(
+                                        firestoreError ?: error,
+                                        "Failed to load player wallets"
+                                    )
+                                )
+                            )
+                        }
+                }
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                initialValue = UiState.Success(emptyList())
+            )
+
     private val _feedbackMessage = MutableStateFlow<String?>(null)
     val feedbackMessage: StateFlow<String?> = _feedbackMessage.asStateFlow()
 
@@ -247,16 +322,99 @@ class TournamentViewModel(
         playerName: String,
         ffUid: String,
         region: String,
-        teamName: String
+        teamName: String,
+        ticketType: TicketType = TicketType.PLAYER
     ) {
-        runAction("Registered for ${tournament.title}!") {
-            repository.registerForTournament(tournament, playerName, ffUid, region, teamName)
+        val label = if (ticketType == TicketType.AUDIENCE) {
+            "Audience Ticket confirmed for ${tournament.title}!"
+        } else {
+            "Match Ticket confirmed for ${tournament.title}!"
+        }
+        runAction(label) {
+            repository.registerForTournament(
+                tournament = tournament,
+                playerName = playerName,
+                ffUid = ffUid,
+                region = region,
+                teamName = teamName,
+                ticketType = ticketType
+            )
         }
     }
 
     fun cancelRegistration(tournament: Tournament) {
-        runAction("Registration cancelled.") {
+        runAction("Registration cancelled & any ticket tokens refunded.") {
             repository.cancelRegistration(tournament)
+        }
+    }
+
+    fun submitTopUpRequest(
+        amountInr: Int,
+        tokensRequested: Int,
+        paymentApp: String,
+        upiRefId: String,
+        upiIdPaidTo: String,
+        existingProfile: PlayerProfile?
+    ) {
+        runAction("Top-Up-In request submitted! Admin ADILgamer@# will verify UTR & credit $tokensRequested Tokens.") {
+            repository.submitTopUpRequest(
+                amountInr = amountInr,
+                tokensRequested = tokensRequested,
+                paymentApp = paymentApp,
+                upiRefId = upiRefId,
+                upiIdPaidTo = upiIdPaidTo,
+                existingProfile = existingProfile
+            )
+        }
+    }
+
+    fun saveTopUpSettings(
+        upiId: String,
+        merchantName: String,
+        tokenRateNote: String,
+        packsSpec: String,
+        instructions: String,
+        supportContact: String,
+        minInr: Int,
+        maxInr: Int,
+        topUpEnabled: Boolean
+    ) {
+        runAction("Top-Up-In payment settings saved!") {
+            repository.saveTopUpSettings(
+                upiId = upiId,
+                merchantName = merchantName,
+                tokenRateNote = tokenRateNote,
+                packsSpec = packsSpec,
+                instructions = instructions,
+                supportContact = supportContact,
+                minInr = minInr,
+                maxInr = maxInr,
+                topUpEnabled = topUpEnabled
+            )
+        }
+    }
+
+    fun reviewTopUpRequest(
+        request: TopUpRequest,
+        approve: Boolean,
+        adminNote: String
+    ) {
+        runAction(
+            if (approve) "Approved ₹${request.amountInr} & credited ${request.tokensRequested} Tokens!"
+            else "Top-Up-In request rejected."
+        ) {
+            repository.reviewTopUpRequest(request, approve, adminNote)
+        }
+    }
+
+    fun adjustPlayerTokens(
+        targetUserId: String,
+        deltaTokens: Long,
+        reason: String
+    ) {
+        val actionWord = if (deltaTokens > 0) "Credited +$deltaTokens" else "Deducted $deltaTokens"
+        runAction("$actionWord Tokens to player wallet.") {
+            repository.adjustPlayerTokens(targetUserId, deltaTokens, reason)
         }
     }
 
@@ -267,6 +425,8 @@ class TournamentViewModel(
         matchDate: String,
         matchTime: String,
         scheduledAtMillis: Long,
+        ticketCostTokens: Int,
+        audienceTicketTokens: Int,
         prizePool: String,
         maxPlayers: Int,
         regionTag: String,
@@ -282,12 +442,30 @@ class TournamentViewModel(
                 matchDate = matchDate,
                 matchTime = matchTime,
                 scheduledAtMillis = scheduledAtMillis,
+                ticketCostTokens = ticketCostTokens,
+                audienceTicketTokens = audienceTicketTokens,
                 prizePool = prizePool,
                 maxPlayers = maxPlayers,
                 regionTag = regionTag,
                 initialRoomId = initialRoomId,
                 initialRoomPassword = initialRoomPassword,
                 roomNotes = roomNotes
+            )
+        }
+    }
+
+    fun updateTournamentPricing(
+        tournamentId: String,
+        ticketCostTokens: Int,
+        audienceTicketTokens: Int,
+        prizePool: String
+    ) {
+        runAction("Ticket pricing & prize pool updated!") {
+            repository.updateTournamentPricing(
+                tournamentId = tournamentId,
+                ticketCostTokens = ticketCostTokens,
+                audienceTicketTokens = audienceTicketTokens,
+                prizePool = prizePool
             )
         }
     }
@@ -312,7 +490,7 @@ class TournamentViewModel(
         publishImmediately: Boolean
     ) {
         runAction(
-            if (publishImmediately) "Room ID & Password released to registered players!"
+            if (publishImmediately) "Room ID & Password released to ticketed players & audience!"
             else "Room credentials saved."
         ) {
             repository.upsertRoomCredentials(

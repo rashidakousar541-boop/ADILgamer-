@@ -78,14 +78,16 @@ fun HomeScreen(
     selectedModeFilter: TournamentMode?,
     onModeFilterChange: (TournamentMode?) -> Unit,
     onRegisterClick: (Tournament) -> Unit,
+    onAudienceTicketClick: (Tournament) -> Unit,
     onViewRoomClick: (Tournament) -> Unit,
     onCancelRegistration: (Tournament) -> Unit,
     onOpenProfileSetup: () -> Unit,
+    onNavigateToTopUp: () -> Unit,
     onNavigateToLeaderboard: () -> Unit,
     onNavigateToMatches: () -> Unit,
     onNavigateToAdmin: () -> Unit
 ) {
-    val registeredTournamentIds = registrations.map { it.tournamentId }.toSet()
+    val regMap = registrations.associateBy { it.tournamentId }
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -98,7 +100,7 @@ fun HomeScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            // 1. Hero Banner with ADILgamer@#thir logo & Registration CTA
+            // 1. Hero Banner with ADILgamer@#thir logo & Registration / Top-Up CTA
             item {
                 HeroEsportsBanner(
                     isAdmin = isAdmin,
@@ -109,7 +111,7 @@ fun HomeScreen(
                                 it.statusEnum == TournamentStatus.UPCOMING &&
                                     it.registrationOpen &&
                                     it.availableSlots > 0 &&
-                                    !registeredTournamentIds.contains(it.id)
+                                    !regMap.containsKey(it.id)
                             }
                         if (playerProfile == null) {
                             onOpenProfileSetup()
@@ -119,6 +121,7 @@ fun HomeScreen(
                             onNavigateToMatches()
                         }
                     },
+                    onNavigateToTopUp = onNavigateToTopUp,
                     onOpenProfileSetup = onOpenProfileSetup,
                     onNavigateToAdmin = onNavigateToAdmin
                 )
@@ -131,16 +134,19 @@ fun HomeScreen(
                     item {
                         SectionHeader(
                             title = "Live Matches",
-                            subtitle = "Active custom rooms — registered players can view Room ID & Pass",
+                            subtitle = "Active custom rooms — ticketed players & audience unlock Map Code & Pass",
                             actionLabel = "My Matches",
                             onActionClick = onNavigateToMatches
                         )
                     }
                     items(liveMatches, key = { "live_${it.id}" }) { tournament ->
+                        val reg = regMap[tournament.id]
                         TournamentCard(
                             tournament = tournament,
-                            isRegistered = registeredTournamentIds.contains(tournament.id),
+                            isRegistered = reg != null,
+                            registration = reg,
                             onRegisterClick = { onRegisterClick(tournament) },
+                            onAudienceTicketClick = { onAudienceTicketClick(tournament) },
                             onViewRoomClick = { onViewRoomClick(tournament) },
                             onCancelClick = { onCancelRegistration(tournament) }
                         )
@@ -153,9 +159,9 @@ fun HomeScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionHeader(
                         title = "Daily Tournaments",
-                        subtitle = "Free-entry Free Fire lobbies across India",
-                        actionLabel = "Schedule",
-                        onActionClick = onNavigateToMatches
+                        subtitle = "Free & Token-ticket Free Fire lobbies across India",
+                        actionLabel = "Top-Up-In",
+                        onActionClick = onNavigateToTopUp
                     )
                     Row(
                         modifier = Modifier
@@ -230,10 +236,13 @@ fun HomeScreen(
                         }
                     } else {
                         items(upcoming, key = { "upcoming_${it.id}" }) { tournament ->
+                            val reg = regMap[tournament.id]
                             TournamentCard(
                                 tournament = tournament,
-                                isRegistered = registeredTournamentIds.contains(tournament.id),
+                                isRegistered = reg != null,
+                                registration = reg,
                                 onRegisterClick = { onRegisterClick(tournament) },
+                                onAudienceTicketClick = { onAudienceTicketClick(tournament) },
                                 onViewRoomClick = { onViewRoomClick(tournament) },
                                 onCancelClick = { onCancelRegistration(tournament) }
                             )
@@ -326,6 +335,7 @@ private fun HeroEsportsBanner(
     isAdmin: Boolean,
     playerProfile: PlayerProfile?,
     onPrimaryRegisterClick: () -> Unit,
+    onNavigateToTopUp: () -> Unit,
     onOpenProfileSetup: () -> Unit,
     onNavigateToAdmin: () -> Unit
 ) {
@@ -400,7 +410,7 @@ private fun HeroEsportsBanner(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
-                    text = "Drop into Solo, Duo & Squad custom rooms. 100% Free Entry. Live Room IDs delivered straight to registered squads.",
+                    text = "Join Solo, Duo & Squad matches with Free or Token Tickets & Audience Passes. Top up ₹ INR in Top-Up-In Center to unlock Map Code & Password when the game starts.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextPrimary.copy(alpha = 0.9f)
                 )
@@ -428,8 +438,23 @@ private fun HeroEsportsBanner(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (playerProfile == null) "Player Registration" else "Join Next Match",
+                            text = if (playerProfile == null) "Player Setup" else "Join Match",
                             style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onNavigateToTopUp,
+                        border = BorderStroke(1.dp, ChampionshipGoldBright),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .testTag("hero_topup_button")
+                    ) {
+                        Text(
+                            text = "Top-Up ₹ (${playerProfile?.tokenBalance ?: 0L}T)",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = ChampionshipGoldBright
                         )
                     }
 
@@ -448,12 +473,6 @@ private fun HeroEsportsBanner(
                                 tint = CrimsonRedBright,
                                 modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Host",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = CrimsonRedBright
-                            )
                         }
                     } else if (playerProfile != null) {
                         OutlinedButton(
@@ -469,12 +488,6 @@ private fun HeroEsportsBanner(
                                 contentDescription = "Edit UID",
                                 tint = NeonPurpleBright,
                                 modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "UID",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = NeonPurpleBright
                             )
                         }
                     }

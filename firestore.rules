@@ -48,6 +48,30 @@ service cloud.firestore {
       return ts is timestamp && ts <= request.time;
     }
 
+    function currentBalance(data) {
+      return ('tokenBalance' in data) ? data.tokenBalance : 0;
+    }
+
+    function tourneyTicketTokens(data) {
+      return ('ticketCostTokens' in data) ? data.ticketCostTokens : 0;
+    }
+
+    function tourneyAudienceTokens(data) {
+      return ('audienceTicketTokens' in data) ? data.audienceTicketTokens : 0;
+    }
+
+    function tourneyAudienceCount(data) {
+      return ('audienceCount' in data) ? data.audienceCount : 0;
+    }
+
+    function regTicketType(data) {
+      return ('ticketType' in data) ? data.ticketType : 'PLAYER';
+    }
+
+    function regPaidTokens(data) {
+      return ('ticketPaidTokens' in data) ? data.ticketPaidTokens : 0;
+    }
+
     // --- VALIDATION BLUEPRINTS ---
     function isValidAdminGrant(data) {
       return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
@@ -63,6 +87,8 @@ service cloud.firestore {
              data.region is string && data.region.size() >= 2 && data.region.size() <= 40 &&
              (!('email' in data) || (data.email is string && data.email.size() <= 120)) &&
              data.matchesJoined is int && data.matchesJoined >= 0 && data.matchesJoined <= 100000 &&
+             (!('tokenBalance' in data) || (data.tokenBalance is int && data.tokenBalance >= 0 && data.tokenBalance <= 10000000)) &&
+             (!('lastTicketTournamentId' in data) || (data.lastTicketTournamentId is string && data.lastTicketTournamentId.size() <= 128)) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
     }
@@ -74,7 +100,10 @@ service cloud.firestore {
              data.matchDate is string && data.matchDate.size() >= 4 && data.matchDate.size() <= 20 &&
              data.matchTime is string && data.matchTime.size() >= 3 && data.matchTime.size() <= 20 &&
              data.scheduledAtMillis is int && data.scheduledAtMillis >= 0 &&
-             data.entryFee is string && data.entryFee.size() >= 1 && data.entryFee.size() <= 20 &&
+             data.entryFee is string && data.entryFee.size() >= 1 && data.entryFee.size() <= 30 &&
+             (!('ticketCostTokens' in data) || (data.ticketCostTokens is int && data.ticketCostTokens >= 0 && data.ticketCostTokens <= 100000)) &&
+             (!('audienceTicketTokens' in data) || (data.audienceTicketTokens is int && data.audienceTicketTokens >= 0 && data.audienceTicketTokens <= 100000)) &&
+             (!('audienceCount' in data) || (data.audienceCount is int && data.audienceCount >= 0 && data.audienceCount <= 10000)) &&
              data.prizePool is string && data.prizePool.size() >= 2 && data.prizePool.size() <= 60 &&
              data.maxPlayers is int && data.maxPlayers >= 2 && data.maxPlayers <= 100 &&
              data.registeredCount is int && data.registeredCount >= 0 && data.registeredCount <= data.maxPlayers &&
@@ -105,9 +134,51 @@ service cloud.firestore {
              isValidMode(data.mode) &&
              data.teamName is string && data.teamName.size() <= 40 &&
              data.region is string && data.region.size() >= 2 && data.region.size() <= 40 &&
+             (!('ticketType' in data) || data.ticketType in ['PLAYER', 'AUDIENCE']) &&
+             (!('ticketPaidTokens' in data) || (data.ticketPaidTokens is int && data.ticketPaidTokens >= 0 && data.ticketPaidTokens <= 100000)) &&
              data.status in ['CONFIRMED', 'CHECKED_IN', 'REMOVED'] &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTopUpSettings(data) {
+      return data.upiId is string && data.upiId.size() <= 100 &&
+             data.merchantName is string && data.merchantName.size() >= 2 && data.merchantName.size() <= 60 &&
+             data.tokenRateNote is string && data.tokenRateNote.size() >= 2 && data.tokenRateNote.size() <= 120 &&
+             data.packsSpec is string && data.packsSpec.size() >= 3 && data.packsSpec.size() <= 300 &&
+             data.instructions is string && data.instructions.size() <= 300 &&
+             data.supportContact is string && data.supportContact.size() <= 100 &&
+             data.minInr is int && data.minInr >= 1 && data.minInr <= 50000 &&
+             data.maxInr is int && data.maxInr >= data.minInr && data.maxInr <= 100000 &&
+             data.topUpEnabled is bool &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTopUpRequest(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.playerName is string && data.playerName.size() >= 2 && data.playerName.size() <= 40 &&
+             data.playerEmail is string && data.playerEmail.size() <= 120 &&
+             data.ffUid is string && data.ffUid.size() <= 20 &&
+             data.amountInr is int && data.amountInr >= 1 && data.amountInr <= 100000 &&
+             data.tokensRequested is int && data.tokensRequested >= 1 && data.tokensRequested <= 200000 &&
+             data.paymentApp is string && data.paymentApp.size() >= 2 && data.paymentApp.size() <= 30 &&
+             data.upiRefId is string && data.upiRefId.size() >= 6 && data.upiRefId.size() <= 40 &&
+             data.upiIdPaidTo is string && data.upiIdPaidTo.size() >= 3 && data.upiIdPaidTo.size() <= 100 &&
+             data.status in ['PENDING', 'APPROVED', 'REJECTED'] &&
+             data.adminNote is string && data.adminNote.size() <= 200 &&
+             data.reviewedBy is string && data.reviewedBy.size() <= 40 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWalletTransaction(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.type in ['TOPUP_CREDIT', 'MATCH_TICKET', 'AUDIENCE_TICKET', 'TICKET_REFUND', 'ADMIN_CREDIT', 'ADMIN_DEBIT'] &&
+             data.amountTokens is int && data.amountTokens >= -100000 && data.amountTokens <= 200000 &&
+             data.amountInr is int && data.amountInr >= 0 && data.amountInr <= 100000 &&
+             data.title is string && data.title.size() >= 2 && data.title.size() <= 100 &&
+             data.referenceId is string && data.referenceId.size() <= 128 &&
+             isValidTimestamp(data.createdAt);
     }
 
     function isValidMatchResult(data) {
@@ -167,8 +238,9 @@ service cloud.firestore {
                        request.auth.uid == userId &&
                        incoming().userId == request.auth.uid &&
                        incoming().matchesJoined == 0 &&
-                       incoming().keys().hasAll(['userId', 'playerName', 'ffUid', 'preferredMode', 'region', 'matchesJoined', 'createdAt', 'updatedAt']) &&
-                       incoming().keys().hasOnly(['userId', 'playerName', 'ffUid', 'preferredMode', 'region', 'email', 'matchesJoined', 'createdAt', 'updatedAt']) &&
+                       incoming().tokenBalance == 0 &&
+                       incoming().keys().hasAll(['userId', 'playerName', 'ffUid', 'preferredMode', 'region', 'matchesJoined', 'tokenBalance', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'playerName', 'ffUid', 'preferredMode', 'region', 'email', 'matchesJoined', 'tokenBalance', 'createdAt', 'updatedAt']) &&
                        isValidUserProfile(incoming());
 
       allow update: if isSignedIn() &&
@@ -178,8 +250,42 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        isValidUserProfile(incoming()) &&
                        (
-                         isAdmin() ||
-                         incoming().diff(existing()).affectedKeys().hasOnly(['playerName', 'ffUid', 'preferredMode', 'region', 'email', 'matchesJoined', 'updatedAt'])
+                         (
+                           isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'playerName', 'ffUid', 'preferredMode', 'region', 'email',
+                             'matchesJoined', 'tokenBalance', 'lastTicketTournamentId', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           request.auth.uid == userId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'playerName', 'ffUid', 'preferredMode', 'region', 'email', 'updatedAt'
+                           ])
+                         ) ||
+                         (
+                           // Atomic ticket purchase debit in same WriteBatch as registration create
+                           request.auth.uid == userId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['tokenBalance', 'matchesJoined', 'lastTicketTournamentId', 'updatedAt']) &&
+                           'lastTicketTournamentId' in incoming() &&
+                           isValidId(incoming().lastTicketTournamentId) &&
+                           !exists(/databases/$(database)/documents/registrations/$(incoming().lastTicketTournamentId + '_' + userId)) &&
+                           existsAfter(/databases/$(database)/documents/registrations/$(incoming().lastTicketTournamentId + '_' + userId)) &&
+                           incoming().tokenBalance == currentBalance(existing()) - regPaidTokens(getAfter(/databases/$(database)/documents/registrations/$(incoming().lastTicketTournamentId + '_' + userId)).data) &&
+                           incoming().tokenBalance >= 0 &&
+                           incoming().matchesJoined == existing().matchesJoined + 1
+                         ) ||
+                         (
+                           // Atomic ticket refund in same WriteBatch as registration delete
+                           request.auth.uid == userId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['tokenBalance', 'matchesJoined', 'lastTicketTournamentId', 'updatedAt']) &&
+                           'lastTicketTournamentId' in incoming() &&
+                           isValidId(incoming().lastTicketTournamentId) &&
+                           exists(/databases/$(database)/documents/registrations/$(incoming().lastTicketTournamentId + '_' + userId)) &&
+                           !existsAfter(/databases/$(database)/documents/registrations/$(incoming().lastTicketTournamentId + '_' + userId)) &&
+                           incoming().tokenBalance == currentBalance(existing()) + regPaidTokens(get(/databases/$(database)/documents/registrations/$(incoming().lastTicketTournamentId + '_' + userId)).data) &&
+                           incoming().matchesJoined == (existing().matchesJoined > 0 ? existing().matchesJoined - 1 : 0)
+                         )
                        );
 
       allow delete: if isAdmin() && isValidId(userId);
@@ -192,15 +298,18 @@ service cloud.firestore {
       allow create: if isAdmin() &&
                        isValidId(tournamentId) &&
                        incoming().registeredCount == 0 &&
+                       incoming().audienceCount == 0 &&
                        incoming().keys().hasAll([
                          'title', 'mode', 'mapName', 'matchDate', 'matchTime', 'scheduledAtMillis',
-                         'entryFee', 'prizePool', 'maxPlayers', 'registeredCount', 'status',
+                         'entryFee', 'ticketCostTokens', 'audienceTicketTokens', 'audienceCount',
+                         'prizePool', 'maxPlayers', 'registeredCount', 'status',
                          'registrationOpen', 'roomReady', 'regionTag', 'bannerKey', 'createdBy',
                          'createdAt', 'updatedAt'
                        ]) &&
                        incoming().keys().hasOnly([
                          'title', 'mode', 'mapName', 'matchDate', 'matchTime', 'scheduledAtMillis',
-                         'entryFee', 'prizePool', 'maxPlayers', 'registeredCount', 'status',
+                         'entryFee', 'ticketCostTokens', 'audienceTicketTokens', 'audienceCount',
+                         'prizePool', 'maxPlayers', 'registeredCount', 'status',
                          'registrationOpen', 'roomReady', 'regionTag', 'bannerKey', 'createdBy',
                          'createdAt', 'updatedAt'
                        ]) &&
@@ -216,7 +325,8 @@ service cloud.firestore {
                            isAdmin() &&
                            incoming().diff(existing()).affectedKeys().hasOnly([
                              'title', 'mode', 'mapName', 'matchDate', 'matchTime', 'scheduledAtMillis',
-                             'entryFee', 'prizePool', 'maxPlayers', 'registeredCount', 'status',
+                             'entryFee', 'ticketCostTokens', 'audienceTicketTokens', 'audienceCount',
+                             'prizePool', 'maxPlayers', 'registeredCount', 'status',
                              'registrationOpen', 'roomReady', 'regionTag', 'bannerKey', 'updatedAt'
                            ])
                          ) ||
@@ -229,13 +339,36 @@ service cloud.firestore {
                                incoming().registeredCount == existing().registeredCount + 1 &&
                                existing().registeredCount < existing().maxPlayers &&
                                !exists(/databases/$(database)/documents/registrations/$(tournamentId + '_' + request.auth.uid)) &&
-                               existsAfter(/databases/$(database)/documents/registrations/$(tournamentId + '_' + request.auth.uid))
+                               existsAfter(/databases/$(database)/documents/registrations/$(tournamentId + '_' + request.auth.uid)) &&
+                               regTicketType(getAfter(/databases/$(database)/documents/registrations/$(tournamentId + '_' + request.auth.uid)).data) == 'PLAYER'
                              ) ||
                              (
                                incoming().registeredCount == existing().registeredCount - 1 &&
                                existing().registeredCount > 0 &&
                                exists(/databases/$(database)/documents/registrations/$(tournamentId + '_' + request.auth.uid)) &&
-                               !existsAfter(/databases/$(database)/documents/registrations/$(tournamentId + '_' + request.auth.uid))
+                               !existsAfter(/databases/$(database)/documents/registrations/$(tournamentId + '_' + request.auth.uid)) &&
+                               regTicketType(get(/databases/$(database)/documents/registrations/$(tournamentId + '_' + request.auth.uid)).data) == 'PLAYER'
+                             )
+                           )
+                         ) ||
+                         (
+                           (existing().status == 'UPCOMING' || existing().status == 'LIVE') &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['audienceCount', 'updatedAt']) &&
+                           (
+                             (
+                               tourneyAudienceTokens(existing()) > 0 &&
+                               incoming().audienceCount == tourneyAudienceCount(existing()) + 1 &&
+                               !exists(/databases/$(database)/documents/registrations/$(tournamentId + '_' + request.auth.uid)) &&
+                               existsAfter(/databases/$(database)/documents/registrations/$(tournamentId + '_' + request.auth.uid)) &&
+                               regTicketType(getAfter(/databases/$(database)/documents/registrations/$(tournamentId + '_' + request.auth.uid)).data) == 'AUDIENCE'
+                             ) ||
+                             (
+                               existing().status == 'UPCOMING' &&
+                               incoming().audienceCount == tourneyAudienceCount(existing()) - 1 &&
+                               tourneyAudienceCount(existing()) > 0 &&
+                               exists(/databases/$(database)/documents/registrations/$(tournamentId + '_' + request.auth.uid)) &&
+                               !existsAfter(/databases/$(database)/documents/registrations/$(tournamentId + '_' + request.auth.uid)) &&
+                               regTicketType(get(/databases/$(database)/documents/registrations/$(tournamentId + '_' + request.auth.uid)).data) == 'AUDIENCE'
                              )
                            )
                          )
@@ -251,6 +384,7 @@ service cloud.firestore {
                         isAdmin() ||
                         (
                           exists(/databases/$(database)/documents/registrations/$(tournamentId + '_' + request.auth.uid)) &&
+                          get(/databases/$(database)/documents/registrations/$(tournamentId + '_' + request.auth.uid)).data.status != 'REMOVED' &&
                           (
                             existing().releaseTimeMillis <= request.time.toMillis() ||
                             get(/databases/$(database)/documents/tournaments/$(tournamentId)).data.status == 'LIVE' ||
@@ -288,18 +422,43 @@ service cloud.firestore {
                        incoming().status == 'CONFIRMED' &&
                        incoming().keys().hasAll([
                          'tournamentId', 'tournamentTitle', 'userId', 'playerName', 'ffUid',
-                         'mode', 'teamName', 'region', 'status', 'createdAt', 'updatedAt'
+                         'mode', 'teamName', 'region', 'ticketType', 'ticketPaidTokens',
+                         'status', 'createdAt', 'updatedAt'
                        ]) &&
                        incoming().keys().hasOnly([
                          'tournamentId', 'tournamentTitle', 'userId', 'playerName', 'ffUid',
-                         'mode', 'teamName', 'region', 'status', 'createdAt', 'updatedAt'
+                         'mode', 'teamName', 'region', 'ticketType', 'ticketPaidTokens',
+                         'status', 'createdAt', 'updatedAt'
                        ]) &&
                        isValidRegistration(incoming()) &&
                        exists(/databases/$(database)/documents/tournaments/$(incoming().tournamentId)) &&
-                       get(/databases/$(database)/documents/tournaments/$(incoming().tournamentId)).data.registrationOpen == true &&
-                       get(/databases/$(database)/documents/tournaments/$(incoming().tournamentId)).data.status == 'UPCOMING' &&
-                       getAfter(/databases/$(database)/documents/tournaments/$(incoming().tournamentId)).data.registeredCount ==
-                         get(/databases/$(database)/documents/tournaments/$(incoming().tournamentId)).data.registeredCount + 1;
+                       (
+                         (
+                           incoming().ticketType == 'PLAYER' &&
+                           get(/databases/$(database)/documents/tournaments/$(incoming().tournamentId)).data.registrationOpen == true &&
+                           get(/databases/$(database)/documents/tournaments/$(incoming().tournamentId)).data.status == 'UPCOMING' &&
+                           incoming().ticketPaidTokens == tourneyTicketTokens(get(/databases/$(database)/documents/tournaments/$(incoming().tournamentId)).data) &&
+                           getAfter(/databases/$(database)/documents/tournaments/$(incoming().tournamentId)).data.registeredCount ==
+                             get(/databases/$(database)/documents/tournaments/$(incoming().tournamentId)).data.registeredCount + 1
+                         ) ||
+                         (
+                           incoming().ticketType == 'AUDIENCE' &&
+                           get(/databases/$(database)/documents/tournaments/$(incoming().tournamentId)).data.status in ['UPCOMING', 'LIVE'] &&
+                           tourneyAudienceTokens(get(/databases/$(database)/documents/tournaments/$(incoming().tournamentId)).data) > 0 &&
+                           incoming().ticketPaidTokens == tourneyAudienceTokens(get(/databases/$(database)/documents/tournaments/$(incoming().tournamentId)).data) &&
+                           tourneyAudienceCount(getAfter(/databases/$(database)/documents/tournaments/$(incoming().tournamentId)).data) ==
+                             tourneyAudienceCount(get(/databases/$(database)/documents/tournaments/$(incoming().tournamentId)).data) + 1
+                         )
+                       ) &&
+                       (
+                         incoming().ticketPaidTokens == 0 ||
+                         (
+                           exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+                           currentBalance(getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data) ==
+                             currentBalance(get(/databases/$(database)/documents/users/$(request.auth.uid)).data) - incoming().ticketPaidTokens &&
+                           currentBalance(getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data) >= 0
+                         )
+                       );
 
       allow update: if isAdmin() &&
                        isValidId(regId) &&
@@ -316,10 +475,123 @@ service cloud.firestore {
                          (
                            existing().userId == request.auth.uid &&
                            get(/databases/$(database)/documents/tournaments/$(existing().tournamentId)).data.status == 'UPCOMING' &&
-                           getAfter(/databases/$(database)/documents/tournaments/$(existing().tournamentId)).data.registeredCount ==
-                             get(/databases/$(database)/documents/tournaments/$(existing().tournamentId)).data.registeredCount - 1
+                           (
+                             (
+                               regTicketType(existing()) == 'PLAYER' &&
+                               getAfter(/databases/$(database)/documents/tournaments/$(existing().tournamentId)).data.registeredCount ==
+                                 get(/databases/$(database)/documents/tournaments/$(existing().tournamentId)).data.registeredCount - 1
+                             ) ||
+                             (
+                               regTicketType(existing()) == 'AUDIENCE' &&
+                               tourneyAudienceCount(getAfter(/databases/$(database)/documents/tournaments/$(existing().tournamentId)).data) ==
+                                 tourneyAudienceCount(get(/databases/$(database)/documents/tournaments/$(existing().tournamentId)).data) - 1
+                             )
+                           ) &&
+                           (
+                             regPaidTokens(existing()) == 0 ||
+                             (
+                               exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+                               currentBalance(getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data) ==
+                                 currentBalance(get(/databases/$(database)/documents/users/$(request.auth.uid)).data) + regPaidTokens(existing())
+                             )
+                           )
                          )
                        );
+    }
+
+    match /app_config/{configId} {
+      allow get: if isSignedIn() && configId == 'topup_settings';
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() &&
+                               configId == 'topup_settings' &&
+                               incoming().keys().hasAll([
+                                 'upiId', 'merchantName', 'tokenRateNote', 'packsSpec',
+                                 'instructions', 'supportContact', 'minInr', 'maxInr',
+                                 'topUpEnabled', 'updatedAt'
+                               ]) &&
+                               incoming().keys().hasOnly([
+                                 'upiId', 'merchantName', 'tokenRateNote', 'packsSpec',
+                                 'instructions', 'supportContact', 'minInr', 'maxInr',
+                                 'topUpEnabled', 'updatedAt'
+                               ]) &&
+                               isValidTopUpSettings(incoming());
+      allow delete: if isAdmin() && configId == 'topup_settings';
+    }
+
+    match /topup_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(requestId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'PENDING' &&
+                       incoming().adminNote == '' &&
+                       incoming().reviewedBy == '' &&
+                       incoming().keys().hasAll([
+                         'userId', 'playerName', 'playerEmail', 'ffUid', 'amountInr',
+                         'tokensRequested', 'paymentApp', 'upiRefId', 'upiIdPaidTo',
+                         'status', 'adminNote', 'reviewedBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'playerName', 'playerEmail', 'ffUid', 'amountInr',
+                         'tokensRequested', 'paymentApp', 'upiRefId', 'upiIdPaidTo',
+                         'status', 'adminNote', 'reviewedBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidTopUpRequest(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(requestId) &&
+                       isValidTopUpRequest(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().amountInr == existing().amountInr &&
+                       incoming().tokensRequested == existing().tokensRequested &&
+                       incoming().upiRefId == existing().upiRefId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'reviewedBy', 'updatedAt']);
+
+      allow delete: if isAdmin() && isValidId(requestId);
+    }
+
+    match /wallet_transactions/{txId} {
+      allow get: if isSignedIn() && isValidId(txId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (isAdmin() || resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(txId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'type', 'amountTokens', 'amountInr', 'title', 'referenceId', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'type', 'amountTokens', 'amountInr', 'title', 'referenceId', 'createdAt'
+                       ]) &&
+                       isValidWalletTransaction(incoming()) &&
+                       (
+                         isAdmin() ||
+                         (
+                           incoming().userId == request.auth.uid &&
+                           incoming().amountInr == 0 &&
+                           (
+                             (
+                               incoming().type in ['MATCH_TICKET', 'AUDIENCE_TICKET'] &&
+                               incoming().amountTokens < 0 &&
+                               !exists(/databases/$(database)/documents/registrations/$(incoming().referenceId + '_' + request.auth.uid)) &&
+                               existsAfter(/databases/$(database)/documents/registrations/$(incoming().referenceId + '_' + request.auth.uid)) &&
+                               incoming().amountTokens == -regPaidTokens(getAfter(/databases/$(database)/documents/registrations/$(incoming().referenceId + '_' + request.auth.uid)).data)
+                             ) ||
+                             (
+                               incoming().type == 'TICKET_REFUND' &&
+                               incoming().amountTokens > 0 &&
+                               exists(/databases/$(database)/documents/registrations/$(incoming().referenceId + '_' + request.auth.uid)) &&
+                               !existsAfter(/databases/$(database)/documents/registrations/$(incoming().referenceId + '_' + request.auth.uid)) &&
+                               incoming().amountTokens == regPaidTokens(get(/databases/$(database)/documents/registrations/$(incoming().referenceId + '_' + request.auth.uid)).data)
+                             )
+                           )
+                         )
+                       );
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(txId);
     }
 
     match /match_results/{resultId} {

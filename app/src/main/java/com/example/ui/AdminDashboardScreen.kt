@@ -20,9 +20,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -43,6 +46,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,8 +59,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.example.data.IndianRegions
 import com.example.data.MatchResult
+import com.example.data.PlayerProfile
 import com.example.data.Registration
 import com.example.data.RegistrationStatus
+import com.example.data.TopUpRequest
+import com.example.data.TopUpSettings
+import com.example.data.TopUpStatus
 import com.example.data.Tournament
 import com.example.data.TournamentMode
 import com.example.data.TournamentRepository
@@ -76,6 +84,7 @@ import com.example.ui.theme.TextSecondary
 
 private enum class AdminSectionTab(val label: String) {
     TOURNAMENTS("Tournaments"),
+    TOPUP("Top-Up-In"),
     REGISTRATIONS("Registrations"),
     RESULTS("Results & Ranks")
 }
@@ -87,6 +96,9 @@ fun AdminDashboardScreen(
     managedRegistrationsState: UiState<List<Registration>>,
     allRegistrationsState: UiState<List<Registration>>,
     matchResultsState: UiState<List<MatchResult>>,
+    topUpSettingsState: UiState<TopUpSettings>,
+    allTopUpRequestsState: UiState<List<TopUpRequest>>,
+    allPlayersState: UiState<List<PlayerProfile>>,
     isBusy: Boolean,
     onCreateTournament: (
         title: String,
@@ -95,12 +107,20 @@ fun AdminDashboardScreen(
         matchDate: String,
         matchTime: String,
         scheduledAtMillis: Long,
+        ticketCostTokens: Int,
+        audienceTicketTokens: Int,
         prizePool: String,
         maxPlayers: Int,
         regionTag: String,
         initialRoomId: String,
         initialRoomPassword: String,
         roomNotes: String
+    ) -> Unit,
+    onUpdateTournamentPricing: (
+        tournamentId: String,
+        ticketCostTokens: Int,
+        audienceTicketTokens: Int,
+        prizePool: String
     ) -> Unit,
     onUpdateTournamentControls: (String, TournamentStatus, Boolean, Boolean) -> Unit,
     onSaveRoomCredentials: (String, String, String, Long, String, Boolean) -> Unit,
@@ -121,6 +141,19 @@ fun AdminDashboardScreen(
         Int
     ) -> Unit,
     onUpsertLeaderboardEntry: (String, String, String, TournamentMode, Int, Int, Int, Int) -> Unit,
+    onSaveTopUpSettings: (
+        upiId: String,
+        merchantName: String,
+        tokenRateNote: String,
+        packsSpec: String,
+        instructions: String,
+        supportContact: String,
+        minInr: Int,
+        maxInr: Int,
+        topUpEnabled: Boolean
+    ) -> Unit,
+    onReviewTopUpRequest: (TopUpRequest, Boolean, String) -> Unit,
+    onAdjustPlayerTokens: (String, Long, String) -> Unit,
     onDeleteTournament: (String) -> Unit
 ) {
     if (!isAdmin) {
@@ -132,7 +165,7 @@ fun AdminDashboardScreen(
         ) {
             EmptyArenaCard(
                 title = "Admin Access Restricted",
-                message = "Only verified owner ${TournamentRepository.ADMIN_DISPLAY_NAME} can access tournament creation, match results, and registration management."
+                message = "Only verified owner ${TournamentRepository.ADMIN_DISPLAY_NAME} can access tournament creation, Top-Up-In controls, match results, and registration management."
             )
         }
         return
@@ -140,16 +173,26 @@ fun AdminDashboardScreen(
 
     var activeSection by remember { mutableStateOf(AdminSectionTab.TOURNAMENTS) }
     var regSearchQuery by remember { mutableStateOf("") }
+    var showPendingTopUpsOnly by remember { mutableStateOf(true) }
+    var playerSearchQuery by remember { mutableStateOf("") }
     var showCreateDialog by remember { mutableStateOf(false) }
     var showLeaderboardDialog by remember { mutableStateOf(false) }
     var roomEditorTarget by remember { mutableStateOf<Tournament?>(null) }
+    var pricingEditorTarget by remember { mutableStateOf<Tournament?>(null) }
     var winnersTarget by remember { mutableStateOf<Tournament?>(null) }
     var registrationsTarget by remember { mutableStateOf<Tournament?>(null) }
+    var adjustTokensTarget by remember { mutableStateOf<PlayerProfile?>(null) }
 
     val tournaments = (tournamentsState as? UiState.Success)?.data ?: emptyList()
     val allRegistrations = (allRegistrationsState as? UiState.Success)?.data ?: emptyList()
     val matchResults = (matchResultsState as? UiState.Success)?.data ?: emptyList()
     val resultsByTournament = remember(matchResults) { matchResults.associateBy { it.tournamentId } }
+    val topUpSettings = (topUpSettingsState as? UiState.Success)?.data ?: TopUpSettings()
+    val allTopUpRequests = (allTopUpRequestsState as? UiState.Success)?.data ?: emptyList()
+    val pendingTopUpCount = remember(allTopUpRequests) {
+        allTopUpRequests.count { it.statusEnum == TopUpStatus.PENDING }
+    }
+    val allPlayers = (allPlayersState as? UiState.Success)?.data ?: emptyList()
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -205,9 +248,9 @@ fun AdminDashboardScreen(
                                 border = BorderStroke(1.dp, ObsidianBorder)
                             ) {
                                 Text(
-                                    text = "${tournaments.size} Matches • ${allRegistrations.size} Regs",
+                                    text = "${tournaments.size} Matches • $pendingTopUpCount TopUp",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = TextSecondary,
+                                    color = if (pendingTopUpCount > 0) ChampionshipGoldBright else TextSecondary,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                                 )
                             }
@@ -251,21 +294,26 @@ fun AdminDashboardScreen(
                         }
 
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             AdminSectionTab.entries.forEach { tab ->
+                                val labelText = if (tab == AdminSectionTab.TOPUP && pendingTopUpCount > 0) {
+                                    "${tab.label} ($pendingTopUpCount)"
+                                } else {
+                                    tab.label
+                                }
                                 FilterChip(
                                     selected = activeSection == tab,
                                     onClick = { activeSection = tab },
-                                    label = { Text(tab.label, style = MaterialTheme.typography.labelSmall) },
+                                    label = { Text(labelText, style = MaterialTheme.typography.labelSmall) },
                                     colors = FilterChipDefaults.filterChipColors(
                                         selectedContainerColor = CrimsonRedBright.copy(alpha = 0.24f),
                                         selectedLabelColor = CrimsonRedBright
                                     ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("admin_tab_${tab.name.lowercase()}")
+                                    modifier = Modifier.testTag("admin_tab_${tab.name.lowercase()}")
                                 )
                             }
                         }
@@ -317,12 +365,113 @@ fun AdminDashboardScreen(
                                     )
                                 },
                                 onEditRoom = { roomEditorTarget = tournament },
+                                onEditPricing = { pricingEditorTarget = tournament },
                                 onManagePlayers = {
                                     onSelectManagedTournament(tournament.id)
                                     registrationsTarget = tournament
                                 },
                                 onPublishWinners = { winnersTarget = tournament },
                                 onDelete = { onDeleteTournament(tournament.id) }
+                            )
+                        }
+                    }
+                }
+
+                AdminSectionTab.TOPUP -> {
+                    item {
+                        AdminTopUpSettingsCard(
+                            settings = topUpSettings,
+                            isBusy = isBusy,
+                            onSave = onSaveTopUpSettings
+                        )
+                    }
+
+                    item {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "₹ INR Top-Up-In Requests",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TextPrimary
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = showPendingTopUpsOnly,
+                                    onClick = { showPendingTopUpsOnly = true },
+                                    label = { Text("Pending ($pendingTopUpCount)", style = MaterialTheme.typography.labelSmall) }
+                                )
+                                FilterChip(
+                                    selected = !showPendingTopUpsOnly,
+                                    onClick = { showPendingTopUpsOnly = false },
+                                    label = { Text("All (${allTopUpRequests.size})", style = MaterialTheme.typography.labelSmall) }
+                                )
+                            }
+                        }
+                    }
+
+                    val displayedRequests = if (showPendingTopUpsOnly) {
+                        allTopUpRequests.filter { it.statusEnum == TopUpStatus.PENDING }
+                    } else {
+                        allTopUpRequests
+                    }
+
+                    if (displayedRequests.isEmpty()) {
+                        item {
+                            EmptyArenaCard(
+                                title = if (showPendingTopUpsOnly) "No Pending Top-Up-In Requests" else "No Top-Up-In Requests Yet",
+                                message = "When players submit ₹ INR UPI payments and UTR numbers, verify and approve them here."
+                            )
+                        }
+                    } else {
+                        items(displayedRequests, key = { "ad_topup_${it.id}" }) { req ->
+                            AdminTopUpRequestCard(
+                                request = req,
+                                isBusy = isBusy,
+                                onApprove = { note -> onReviewTopUpRequest(req, true, note) },
+                                onReject = { note -> onReviewTopUpRequest(req, false, note) }
+                            )
+                        }
+                    }
+
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "Player Token Wallets (${allPlayers.size})",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TextPrimary
+                            )
+                            EsportsTextField(
+                                value = playerSearchQuery,
+                                onValueChange = { playerSearchQuery = it },
+                                label = "Search Player IGN, FF UID, or Email",
+                                placeholder = "Find player wallet..."
+                            )
+                        }
+                    }
+
+                    val filteredPlayers = allPlayers.filter { p ->
+                        val q = playerSearchQuery.trim()
+                        q.isBlank() ||
+                            p.playerName.contains(q, ignoreCase = true) ||
+                            p.ffUid.contains(q, ignoreCase = true) ||
+                            (p.email ?: "").contains(q, ignoreCase = true)
+                    }
+
+                    if (filteredPlayers.isEmpty()) {
+                        item {
+                            EmptyArenaCard(
+                                title = "No Player Wallets Found",
+                                message = "Players appear here after creating their profile or submitting a Top-Up-In request."
+                            )
+                        }
+                    } else {
+                        items(filteredPlayers, key = { "wallet_${it.userId.ifBlank { it.id }}" }) { player ->
+                            AdminPlayerWalletRow(
+                                player = player,
+                                onAdjustTokens = { adjustTokensTarget = player }
                             )
                         }
                     }
@@ -402,8 +551,8 @@ fun AdminDashboardScreen(
     if (showCreateDialog) {
         CreateTournamentDialog(
             isBusy = isBusy,
-            onCreate = { title, mode, map, date, time, schedMs, prize, maxP, regTag, rId, rPass, notes ->
-                onCreateTournament(title, mode, map, date, time, schedMs, prize, maxP, regTag, rId, rPass, notes)
+            onCreate = { title, mode, map, date, time, schedMs, playerTok, audTok, prize, maxP, regTag, rId, rPass, notes ->
+                onCreateTournament(title, mode, map, date, time, schedMs, playerTok, audTok, prize, maxP, regTag, rId, rPass, notes)
                 showCreateDialog = false
             },
             onDismiss = { showCreateDialog = false }
@@ -426,6 +575,18 @@ fun AdminDashboardScreen(
                 roomEditorTarget = null
             },
             onDismiss = { roomEditorTarget = null }
+        )
+    }
+
+    pricingEditorTarget?.let { target ->
+        EditTournamentPricingDialog(
+            tournament = target,
+            isBusy = isBusy,
+            onSave = { ticketCost, audienceCost, prizePool ->
+                onUpdateTournamentPricing(target.id, ticketCost, audienceCost, prizePool)
+                pricingEditorTarget = null
+            },
+            onDismiss = { pricingEditorTarget = null }
         )
     }
 
@@ -455,6 +616,19 @@ fun AdminDashboardScreen(
         )
     }
 
+    adjustTokensTarget?.let { target ->
+        AdjustTokensDialog(
+            player = target,
+            isBusy = isBusy,
+            onConfirm = { delta, reason ->
+                val targetUid = target.userId.ifBlank { target.id }
+                onAdjustPlayerTokens(targetUid, delta, reason)
+                adjustTokensTarget = null
+            },
+            onDismiss = { adjustTokensTarget = null }
+        )
+    }
+
     if (showLeaderboardDialog) {
         UpsertLeaderboardDialog(
             isBusy = isBusy,
@@ -468,12 +642,330 @@ fun AdminDashboardScreen(
 }
 
 @Composable
+private fun AdminTopUpSettingsCard(
+    settings: TopUpSettings,
+    isBusy: Boolean,
+    onSave: (String, String, String, String, String, String, Int, Int, Boolean) -> Unit
+) {
+    var upiId by remember(settings.upiId) { mutableStateOf(settings.upiId) }
+    var merchantName by remember(settings.merchantName) { mutableStateOf(settings.merchantName) }
+    var tokenRateNote by remember(settings.tokenRateNote) { mutableStateOf(settings.tokenRateNote) }
+    var packsSpec by remember(settings.packsSpec) { mutableStateOf(settings.packsSpec) }
+    var instructions by remember(settings.instructions) { mutableStateOf(settings.instructions) }
+    var supportContact by remember(settings.supportContact) { mutableStateOf(settings.supportContact) }
+    var minInr by remember(settings.minInr) { mutableStateOf(settings.minInr.toString()) }
+    var maxInr by remember(settings.maxInr) { mutableStateOf(settings.maxInr.toString()) }
+    var topUpEnabled by remember(settings.topUpEnabled) { mutableStateOf(settings.topUpEnabled) }
+    var validationError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(settings) {
+        upiId = settings.upiId
+        merchantName = settings.merchantName
+        tokenRateNote = settings.tokenRateNote
+        packsSpec = settings.packsSpec
+        instructions = settings.instructions
+        supportContact = settings.supportContact
+        minInr = settings.minInr.toString()
+        maxInr = settings.maxInr.toString()
+        topUpEnabled = settings.topUpEnabled
+    }
+
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = ObsidianCard,
+        border = BorderStroke(1.dp, ChampionshipGold.copy(alpha = 0.6f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Top-Up-In Payment Controls (₹ INR)",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ChampionshipGoldBright
+                    )
+                    Text(
+                        text = if (topUpEnabled) "Top-Up-In: ENABLED" else "Top-Up-In: PAUSED",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (topUpEnabled) EmeraldReady else CrimsonRedBright
+                    )
+                }
+                Switch(
+                    checked = topUpEnabled,
+                    onCheckedChange = { topUpEnabled = it },
+                    colors = SwitchDefaults.colors(checkedThumbColor = EmeraldReady)
+                )
+            }
+
+            EsportsTextField(
+                value = upiId,
+                onValueChange = { upiId = it },
+                label = "Owner UPI ID (GPay / PhonePe / Paytm)",
+                placeholder = "e.g. adilgamer@okicici",
+                modifier = Modifier.testTag("admin_topup_upi_input")
+            )
+            EsportsTextField(
+                value = merchantName,
+                onValueChange = { merchantName = it },
+                label = "UPI Merchant / Payee Name"
+            )
+            EsportsTextField(
+                value = packsSpec,
+                onValueChange = { packsSpec = it },
+                label = "INR:Tokens Packs (comma separated)",
+                placeholder = "10:10,25:25,50:52,100:105,250:270,500:560"
+            )
+            EsportsTextField(
+                value = tokenRateNote,
+                onValueChange = { tokenRateNote = it },
+                label = "Rate Banner Note"
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                EsportsTextField(
+                    value = minInr,
+                    onValueChange = { minInr = it.filter { c -> c.isDigit() } },
+                    label = "Min ₹ INR",
+                    keyboardType = KeyboardType.Number,
+                    modifier = Modifier.weight(1f)
+                )
+                EsportsTextField(
+                    value = maxInr,
+                    onValueChange = { maxInr = it.filter { c -> c.isDigit() } },
+                    label = "Max ₹ INR",
+                    keyboardType = KeyboardType.Number,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            EsportsTextField(
+                value = instructions,
+                onValueChange = { instructions = it },
+                label = "Player Payment Instructions",
+                singleLine = false
+            )
+            EsportsTextField(
+                value = supportContact,
+                onValueChange = { supportContact = it },
+                label = "Support Contact (Optional)"
+            )
+
+            if (validationError != null) {
+                Text(validationError!!, style = MaterialTheme.typography.bodySmall, color = CrimsonRedBright)
+            }
+
+            Button(
+                onClick = {
+                    val minVal = minInr.toIntOrNull() ?: 10
+                    val maxVal = maxInr.toIntOrNull() ?: 10000
+                    when {
+                        merchantName.trim().length < 2 -> validationError = "Merchant name is required."
+                        minVal !in 1..50000 || maxVal !in minVal..100000 ->
+                            validationError = "Check Min/Max INR limits."
+                        else -> {
+                            validationError = null
+                            onSave(
+                                upiId,
+                                merchantName,
+                                tokenRateNote,
+                                packsSpec,
+                                instructions,
+                                supportContact,
+                                minVal,
+                                maxVal,
+                                topUpEnabled
+                            )
+                        }
+                    }
+                },
+                enabled = !isBusy,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = ChampionshipGold,
+                    contentColor = ObsidianBlack
+                ),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("admin_save_topup_settings")
+            ) {
+                Text("Save Top-Up-In Settings", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminTopUpRequestCard(
+    request: TopUpRequest,
+    isBusy: Boolean,
+    onApprove: (String) -> Unit,
+    onReject: (String) -> Unit
+) {
+    var note by remember(request.id) { mutableStateOf("") }
+    val statusColor = when (request.statusEnum) {
+        TopUpStatus.APPROVED -> EmeraldReady
+        TopUpStatus.REJECTED -> CrimsonRedBright
+        TopUpStatus.PENDING -> ChampionshipGoldBright
+    }
+
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = ObsidianCard,
+        border = BorderStroke(1.dp, statusColor.copy(alpha = 0.55f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${request.playerName} • ₹${request.amountInr} INR -> ${request.tokensRequested} Tokens",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = "${request.paymentApp} • UTR: ${request.upiRefId}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ChampionshipGoldBright
+                    )
+                    Text(
+                        text = "UID: ${request.ffUid} • ${request.playerEmail}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = TextSecondary
+                    )
+                }
+                Text(
+                    text = request.statusEnum.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = statusColor
+                )
+            }
+
+            if (request.statusEnum == TopUpStatus.PENDING) {
+                EsportsTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    label = "Verification Note (Optional)",
+                    placeholder = "UTR verified / invalid ref"
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { onReject(note) },
+                        enabled = !isBusy,
+                        border = BorderStroke(1.dp, CrimsonRedBright),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp)
+                            .testTag("admin_reject_topup_${request.id}")
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = "Reject", tint = CrimsonRedBright, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Reject", color = CrimsonRedBright, style = MaterialTheme.typography.labelMedium)
+                    }
+                    Button(
+                        onClick = { onApprove(note) },
+                        enabled = !isBusy,
+                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldReady, contentColor = ObsidianBlack),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1.3f)
+                            .height(44.dp)
+                            .testTag("admin_approve_topup_${request.id}")
+                    ) {
+                        Icon(Icons.Default.CheckCircle, contentDescription = "Approve", modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Approve & Credit", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            } else if (request.adminNote.isNotBlank()) {
+                Text(
+                    text = "Note: ${request.adminNote} (${request.reviewedBy})",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminPlayerWalletRow(
+    player: PlayerProfile,
+    onAdjustTokens: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = ObsidianCard,
+        border = BorderStroke(1.dp, ObsidianBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = player.playerName.ifBlank { "Player" },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = TextPrimary
+                )
+                Text(
+                    text = "FF UID: ${player.ffUid} • ${player.email ?: ""}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+                Text(
+                    text = "Wallet: ${player.tokenBalance} Tokens (₹${player.tokenBalance})",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = ChampionshipGoldBright
+                )
+            }
+            OutlinedButton(
+                onClick = onAdjustTokens,
+                border = BorderStroke(1.dp, NeonPurpleBright),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.height(44.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AccountBalanceWallet,
+                    contentDescription = "Adjust Tokens",
+                    tint = NeonPurpleBright,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("+ / -", color = NeonPurpleBright, style = MaterialTheme.typography.labelMedium)
+            }
+        }
+    }
+}
+
+@Composable
 private fun AdminTournamentManageCard(
     tournament: Tournament,
     hasPublishedResult: Boolean,
     onToggleRegistration: (Boolean) -> Unit,
     onChangeStatus: (TournamentStatus) -> Unit,
     onEditRoom: () -> Unit,
+    onEditPricing: () -> Unit,
     onManagePlayers: () -> Unit,
     onPublishWinners: () -> Unit,
     onDelete: () -> Unit
@@ -505,9 +997,14 @@ private fun AdminTournamentManageCard(
                         color = TextSecondary
                     )
                     Text(
-                        text = "Slots: ${tournament.registeredCount}/${tournament.maxPlayers} • Room Ready: ${if (tournament.roomReady) "YES" else "NO"}",
+                        text = "Slots: ${tournament.registeredCount}/${tournament.maxPlayers} • Ticket: ${tournament.ticketDisplayLabel} • Aud: ${tournament.audienceTicketTokens}T (${tournament.audienceCount})",
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (tournament.roomReady) EmeraldReady else ChampionshipGoldBright
+                        color = ChampionshipGoldBright
+                    )
+                    Text(
+                        text = "Room Ready: ${if (tournament.roomReady) "YES (Map Code & Pass Visible)" else "LOCKED"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (tournament.roomReady) EmeraldReady else TextSecondary
                     )
                 }
                 IconButton(onClick = onDelete) {
@@ -567,11 +1064,29 @@ private fun AdminTournamentManageCard(
                         .weight(1f)
                         .height(44.dp)
                 ) {
-                    Icon(Icons.Default.Key, contentDescription = "Room", tint = ChampionshipGoldBright, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.Key, contentDescription = "Map Code", tint = ChampionshipGoldBright, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Room ID", color = ChampionshipGoldBright, style = MaterialTheme.typography.labelSmall)
+                    Text("Map Code", color = ChampionshipGoldBright, style = MaterialTheme.typography.labelSmall)
                 }
 
+                OutlinedButton(
+                    onClick = onEditPricing,
+                    border = BorderStroke(1.dp, EmeraldReady.copy(alpha = 0.7f)),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(44.dp)
+                ) {
+                    Icon(Icons.Default.ConfirmationNumber, contentDescription = "Tickets", tint = EmeraldReady, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Tickets", color = EmeraldReady, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 OutlinedButton(
                     onClick = onManagePlayers,
                     border = BorderStroke(1.dp, NeonPurpleBright.copy(alpha = 0.7f)),
@@ -610,6 +1125,166 @@ private fun AdminTournamentManageCard(
 }
 
 @Composable
+private fun EditTournamentPricingDialog(
+    tournament: Tournament,
+    isBusy: Boolean,
+    onSave: (ticketCostTokens: Int, audienceTicketTokens: Int, prizePool: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var ticketCost by remember(tournament) { mutableStateOf(tournament.ticketCostTokens.toString()) }
+    var audienceCost by remember(tournament) { mutableStateOf(tournament.audienceTicketTokens.toString()) }
+    var prizePool by remember(tournament) { mutableStateOf(tournament.prizePool) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = ObsidianCard,
+            border = BorderStroke(1.5.dp, EmeraldReady.copy(alpha = 0.7f))
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Edit Match Tickets & Prize", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
+                Text(tournament.title, style = MaterialTheme.typography.bodySmall, color = ChampionshipGoldBright)
+                EsportsTextField(
+                    value = ticketCost,
+                    onValueChange = { ticketCost = it.filter { c -> c.isDigit() } },
+                    label = "Player Ticket Cost (Tokens, 0 = Free)",
+                    keyboardType = KeyboardType.Number
+                )
+                EsportsTextField(
+                    value = audienceCost,
+                    onValueChange = { audienceCost = it.filter { c -> c.isDigit() } },
+                    label = "Audience Ticket Cost (Tokens, 0 = Off)",
+                    keyboardType = KeyboardType.Number
+                )
+                EsportsTextField(
+                    value = prizePool,
+                    onValueChange = { prizePool = it },
+                    label = "Prize Pool / Rewards"
+                )
+                if (errorText != null) {
+                    Text(errorText!!, style = MaterialTheme.typography.bodySmall, color = CrimsonRedBright)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).height(48.dp)) {
+                        Text("Cancel", color = TextSecondary)
+                    }
+                    Button(
+                        onClick = {
+                            val pTok = ticketCost.toIntOrNull() ?: -1
+                            val aTok = audienceCost.toIntOrNull() ?: -1
+                            when {
+                                pTok !in 0..100000 || aTok !in 0..100000 ->
+                                    errorText = "Ticket cost must be 0 to 1,00,000."
+                                prizePool.trim().length < 2 ->
+                                    errorText = "Enter valid prize pool."
+                                else -> {
+                                    errorText = null
+                                    onSave(pTok, aTok, prizePool)
+                                }
+                            }
+                        },
+                        enabled = !isBusy,
+                        colors = ButtonDefaults.buttonColors(containerColor = EmeraldReady, contentColor = ObsidianBlack),
+                        modifier = Modifier.weight(1.3f).height(48.dp)
+                    ) {
+                        Text("Update", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdjustTokensDialog(
+    player: PlayerProfile,
+    isBusy: Boolean,
+    onConfirm: (deltaTokens: Long, reason: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var isAdd by remember { mutableStateOf(true) }
+    var amountInput by remember { mutableStateOf("50") }
+    var reason by remember { mutableStateOf("Admin Top-Up Credit") }
+    var errorText by remember { mutableStateOf<String?>(null) }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = ObsidianCard,
+            border = BorderStroke(1.5.dp, NeonPurpleBright.copy(alpha = 0.7f))
+        ) {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Adjust Player Wallet", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
+                Text(
+                    text = "${player.playerName} • Current Balance: ${player.tokenBalance} Tokens",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ChampionshipGoldBright
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    FilterChip(
+                        selected = isAdd,
+                        onClick = { isAdd = true },
+                        label = { Text("+ Credit Tokens") },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilterChip(
+                        selected = !isAdd,
+                        onClick = { isAdd = false },
+                        label = { Text("- Deduct Tokens") },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                EsportsTextField(
+                    value = amountInput,
+                    onValueChange = { amountInput = it.filter { c -> c.isDigit() } },
+                    label = "Token Amount",
+                    keyboardType = KeyboardType.Number
+                )
+                EsportsTextField(
+                    value = reason,
+                    onValueChange = { reason = it },
+                    label = "Reason / Note"
+                )
+                if (errorText != null) {
+                    Text(errorText!!, style = MaterialTheme.typography.bodySmall, color = CrimsonRedBright)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).height(48.dp)) {
+                        Text("Cancel", color = TextSecondary)
+                    }
+                    Button(
+                        onClick = {
+                            val amt = amountInput.toLongOrNull() ?: 0L
+                            if (amt <= 0L) {
+                                errorText = "Enter amount > 0."
+                            } else {
+                                errorText = null
+                                onConfirm(if (isAdd) amt else -amt, reason)
+                            }
+                        },
+                        enabled = !isBusy,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isAdd) EmeraldReady else CrimsonRedBright,
+                            contentColor = if (isAdd) ObsidianBlack else TextPrimary
+                        ),
+                        modifier = Modifier.weight(1.3f).height(48.dp)
+                    ) {
+                        Text(if (isAdd) "Credit" else "Deduct", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun AdminGlobalRegistrationRow(
     registration: Registration,
     onToggleCheckIn: () -> Unit,
@@ -634,7 +1309,7 @@ private fun AdminGlobalRegistrationRow(
                     color = TextPrimary
                 )
                 Text(
-                    text = "FF UID: ${registration.ffUid} • ${registration.region} • ${registration.modeEnum.label}",
+                    text = "FF UID: ${registration.ffUid} • ${registration.ticketTypeEnum.label} (${registration.ticketPaidTokens}T) • ${registration.region}",
                     style = MaterialTheme.typography.bodySmall,
                     color = ChampionshipGoldBright
                 )
