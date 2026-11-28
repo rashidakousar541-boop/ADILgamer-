@@ -1,0 +1,6 @@
+{
+  "name": "ADILgamer@#thir",
+  "description": "Free Fire esports tournament platform for players across India with daily Solo, Duo, and Squad matches, live room credentials, leaderboards, and admin management.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

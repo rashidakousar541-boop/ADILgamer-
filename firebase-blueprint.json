@@ -1,0 +1,176 @@
+{
+  "entities": {
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Explicit admin role grant document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Admin user UID" },
+        "adminName": { "type": "string", "description": "Display alias for the admin (ADILgamer@#)" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["uid", "adminName", "createdAt"]
+    },
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Authenticated Free Fire player account profile with PII restricted to owner and admin.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "playerName": { "type": "string", "description": "In-game Free Fire name" },
+        "ffUid": { "type": "string", "description": "Free Fire numeric UID" },
+        "preferredMode": { "type": "string", "enum": ["SOLO", "DUO", "SQUAD"] },
+        "region": { "type": "string", "description": "Indian state or region" },
+        "email": { "type": "string", "description": "Optional verified Google email" },
+        "matchesJoined": { "type": "integer", "description": "Count of joined tournaments" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["userId", "playerName", "ffUid", "preferredMode", "region", "matchesJoined", "createdAt", "updatedAt"]
+    },
+    "Tournament": {
+      "title": "Tournament",
+      "description": "Daily Free Fire tournament listing.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "mode": { "type": "string", "enum": ["SOLO", "DUO", "SQUAD"] },
+        "mapName": { "type": "string" },
+        "matchDate": { "type": "string" },
+        "matchTime": { "type": "string" },
+        "scheduledAtMillis": { "type": "integer" },
+        "entryFee": { "type": "string" },
+        "prizePool": { "type": "string" },
+        "maxPlayers": { "type": "integer" },
+        "registeredCount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["UPCOMING", "LIVE", "COMPLETED"] },
+        "registrationOpen": { "type": "boolean" },
+        "roomReady": { "type": "boolean" },
+        "regionTag": { "type": "string" },
+        "bannerKey": { "type": "string" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title", "mode", "mapName", "matchDate", "matchTime", "scheduledAtMillis",
+        "entryFee", "prizePool", "maxPlayers", "registeredCount", "status",
+        "registrationOpen", "roomReady", "regionTag", "bannerKey", "createdBy",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "RoomCredentials": {
+      "title": "RoomCredentials",
+      "description": "Protected room ID and password accessible only to registered players at match time or admins.",
+      "type": "object",
+      "properties": {
+        "roomId": { "type": "string" },
+        "roomPassword": { "type": "string" },
+        "releaseTimeMillis": { "type": "integer" },
+        "notes": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["roomId", "roomPassword", "releaseTimeMillis", "notes", "updatedAt"]
+    },
+    "Registration": {
+      "title": "Registration",
+      "description": "Player registration record keyed as {tournamentId}_{userId}.",
+      "type": "object",
+      "properties": {
+        "tournamentId": { "type": "string" },
+        "tournamentTitle": { "type": "string" },
+        "userId": { "type": "string" },
+        "playerName": { "type": "string" },
+        "ffUid": { "type": "string" },
+        "mode": { "type": "string", "enum": ["SOLO", "DUO", "SQUAD"] },
+        "teamName": { "type": "string" },
+        "region": { "type": "string" },
+        "status": { "type": "string", "enum": ["CONFIRMED", "CHECKED_IN", "REMOVED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "tournamentId", "tournamentTitle", "userId", "playerName", "ffUid",
+        "mode", "teamName", "region", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "MatchResult": {
+      "title": "MatchResult",
+      "description": "Published Free Fire match result and winners.",
+      "type": "object",
+      "properties": {
+        "tournamentId": { "type": "string" },
+        "tournamentTitle": { "type": "string" },
+        "mode": { "type": "string", "enum": ["SOLO", "DUO", "SQUAD"] },
+        "matchDate": { "type": "string" },
+        "winnerName": { "type": "string" },
+        "winnerFfUid": { "type": "string" },
+        "winnerKills": { "type": "integer" },
+        "runnerUpName": { "type": "string" },
+        "thirdPlaceName": { "type": "string" },
+        "mvpName": { "type": "string" },
+        "mvpKills": { "type": "integer" },
+        "summaryNotes": { "type": "string" },
+        "publishedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "tournamentId", "tournamentTitle", "mode", "matchDate", "winnerName",
+        "winnerFfUid", "winnerKills", "runnerUpName", "thirdPlaceName",
+        "mvpName", "mvpKills", "summaryNotes", "publishedBy", "createdAt", "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public All-India tournament leaderboard standing.",
+      "type": "object",
+      "properties": {
+        "playerName": { "type": "string" },
+        "ffUid": { "type": "string" },
+        "region": { "type": "string" },
+        "mode": { "type": "string", "enum": ["SOLO", "DUO", "SQUAD"] },
+        "matchesPlayed": { "type": "integer" },
+        "booyahWins": { "type": "integer" },
+        "totalKills": { "type": "integer" },
+        "totalPoints": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "playerName", "ffUid", "region", "mode", "matchesPlayed",
+        "booyahWins", "totalKills", "totalPoints", "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminGrant" },
+      "description": "Admin role grants"
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "Player account profiles"
+    },
+    "/tournaments/{tournamentId}": {
+      "schema": { "$ref": "#/entities/Tournament" },
+      "description": "Daily Free Fire tournaments"
+    },
+    "/tournaments/{tournamentId}/room_credentials/{credId}": {
+      "schema": { "$ref": "#/entities/RoomCredentials" },
+      "description": "Protected room ID and password for registered players"
+    },
+    "/registrations/{regId}": {
+      "schema": { "$ref": "#/entities/Registration" },
+      "description": "Tournament player registrations"
+    },
+    "/match_results/{resultId}": {
+      "schema": { "$ref": "#/entities/MatchResult" },
+      "description": "Official match results and winners"
+    },
+    "/leaderboard/{entryId}": {
+      "schema": { "$ref": "#/entities/LeaderboardEntry" },
+      "description": "All-India Free Fire tournament leaderboard"
+    }
+  }
+}
